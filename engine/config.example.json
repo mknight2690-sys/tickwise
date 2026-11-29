@@ -1,0 +1,18 @@
+{
+  "MODE": "paper",
+  "LIVE_ONLY": false,
+  "LIVE_VARIANT": "v3_late_z",
+  "LIVE_BANKROLL": 0,
+  "LIVE_CONFIRM": "",
+  "LIVE_OVERRIDE_BY_OWNER": {
+    "by": "<your name>",
+    "quote": "I understand Tickwise trades real money and I can lose it",
+    "ts": "<YYYY-MM-DD HH:MM>"
+  },
+  "MAX_LIVE_PER_WINDOW": 0,
+  "CASH_HALT": false,
+  "HALT_FRAC": 0,
+  "TRADE_UNTIL_MIN_ORDER": true,
+  "MIN_BET_BELOW_EQUITY": 102,
+  "FADE_OPP_ASK_MAX": 0.8
+}

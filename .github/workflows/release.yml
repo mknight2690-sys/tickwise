@@ -1,0 +1,64 @@
+name: Build Windows installer
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Engine smoke test (venv + requirements + compile + vault parser)
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse engine $env:RUNNER_TEMP\engine_test
+          & "$env:RUNNER_TEMP\engine_test\setup.ps1" -NoPause -NoTask
+          & "$env:RUNNER_TEMP\engine_test\venv\Scripts\python.exe" -m py_compile (Get-ChildItem "$env:RUNNER_TEMP\engine_test\*.py").FullName
+          & "$env:RUNNER_TEMP\engine_test\venv\Scripts\python.exe" "$env:RUNNER_TEMP\engine_test\vault.py" selftest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Bundle engine into the desktop app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force desktop\engine | Out-Null
+          Copy-Item engine\*.py, engine\*.ps1, engine\requirements.txt, engine\config.example.json desktop\engine\
+
+      - name: Build installer (electron-builder NSIS)
+        working-directory: desktop
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis --x64 --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tickwise-Setup
+          path: desktop/dist/Tickwise-Setup.exe
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Tickwise ${{ github.ref_name }}
+          files: desktop/dist/Tickwise-Setup.exe
+          body: |
+            **Tickwise ${{ github.ref_name }}** - Windows installer for the Tickwise desktop app + trading engine.
+
+            1. Download `Tickwise-Setup.exe` and run it (Windows may show a SmartScreen warning because the installer is unsigned: More info -> Run anyway).
+            2. Tickwise asks to set up its engine (installs Python 3.12 via winget if needed). It starts in **PAPER mode**.
+            3. Open the **Vault** tab and add your Polymarket wallet private key + wallet address (API key/secret/passphrase optional).
+            4. See the README "Going live" section to trade real money.
+
+            Not financial advice. Trading prediction markets can lose money. Past results do not guarantee future results.

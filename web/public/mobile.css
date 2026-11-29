@@ -1,0 +1,40 @@
+/* Tickwise Web: phone + tablet layout (desktop look unchanged above 760px) */
+html.web,html.web body{height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto}
+html.web main{height:auto;overflow:visible}
+html.web body{-webkit-text-size-adjust:100%}
+@media(max-width:760px){
+  html,body{font-size:14px}
+  .orb{display:none}
+  header{position:sticky;top:0;flex-wrap:wrap;gap:8px;padding:10px 12px calc(8px);padding-top:max(10px,env(safe-area-inset-top))}
+  .brand{min-width:0;flex:1 1 auto}.brand span{display:none}
+  .hright{min-width:0;gap:8px;flex:0 0 auto}
+  .health{display:none}
+  #mainnav{order:3;width:100%;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  #mainnav::-webkit-scrollbar{display:none}
+  #mainnav button{flex:1 0 auto;padding:10px 14px;font-size:13.5px;min-height:42px}
+  .btn{min-height:44px;padding:10px 16px;font-size:14px}.btn.sm{min-height:38px;padding:8px 12px;font-size:13px}
+  .btn.quick{min-width:0}
+  main{padding:12px 10px calc(24px + env(safe-area-inset-bottom))}
+  .view{gap:12px}
+  .glass{padding:13px 13px;border-radius:14px;min-width:0;max-width:100%}
+  .grid,.g-hero,.g-two{grid-template-columns:minmax(0,1fr)!important}
+  .bal{font-size:46px}.bal .cur{font-size:26px;top:5px}
+  .chips{display:grid;grid-template-columns:1fr 1fr;gap:8px}.chip{min-width:0}
+  .spark{width:calc(100% + 26px);margin:6px -13px 0}
+  .gauges{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .streak{grid-column:1/-1}
+  .sh2{flex-wrap:wrap}
+  .sgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .wgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .diag{grid-template-columns:minmax(0,1fr)!important}
+  .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+  table{font-size:12.5px}th,td{white-space:nowrap}
+  .settings .srow,.srow{flex-wrap:wrap;gap:8px}
+  .inl{flex-wrap:wrap}.inl input{min-height:40px;font-size:16px}
+  input,select,textarea{font-size:16px}
+  .seg button{min-height:38px;padding:8px 12px}
+  #toasts{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom))}.toast{min-width:0;max-width:none}
+  pre,.log,#log{white-space:pre-wrap;word-break:break-word;overflow-x:hidden}
+  canvas{max-width:100%}
+}
+@media(max-width:380px){.gauges{grid-template-columns:repeat(2,minmax(0,1fr))}.bal{font-size:40px}}

@@ -1,0 +1,40 @@
+/* Vault screen: masked status only; secrets leave this page once (on save) and are cleared immediately. */
+(function () {
+  const $ = id => document.getElementById(id);
+  if (!$('v-vault') || !window.tw || !tw.vaultStatus) return;
+  let fileText = '';
+  const ago = t => { if (!t) return 'never'; const d = new Date(t * 1000); return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+  function render(s) {
+    if (!s) return;
+    if (s.ok === false && !s.key) { $('vStat').textContent = s.message || 'Vault unavailable'; return; }
+    const b = $('vBadge');
+    b.textContent = s.verified_ok === true ? 'VERIFIED' : s.verified_ok === false ? 'FAILED' : 'UNCHECKED';
+    b.className = 'pill ' + (s.verified_ok === true ? 'RUNNING' : s.verified_ok === false ? 'DOWN' : '');
+    const v = s.verified_ok === true ? `<span class="ok">verified OK</span> at ${ago(s.verified_at)}` : s.verified_ok === false ? `<span class="bad">failed check</span> at ${ago(s.verified_at)}` : 'not checked yet';
+    $('vStat').innerHTML = `Wallet key <b>${esc(s.wallet_key || 'missing')}</b> · wallet <b>${esc(s.wallet || 'missing')}</b><br>API key <b>${esc(s.key || 'missing')}</b> · secret <b>${esc(s.secret || '-')}</b> · passphrase <b>${esc(s.passphrase || '-')}</b><br>` +
+      `Mode: ${esc(s.mode || '-')} · ${v}<br>` +
+      (s.saved_at ? `Last replaced: ${ago(s.saved_at)} (${esc(s.saved_key || '')})${s.pending_restart ? ' · <span class="ok">takes effect on next engine restart</span>' : ''}<br>` : '') +
+      `Encrypted backups: <b>${s.backups || 0}</b>${s.dpapi ? ' · DPAPI vault copy present' : ''}`;
+  }
+  function esc(x) { return String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function msg(t, ok) { const m = $('vMsg'); m.textContent = t || ''; m.className = 'msg' + (ok ? ' ok' : ''); }
+  function clear() { fileText = ''; ['vPk', 'vFunder', 'vKey', 'vSecret', 'vPass'].forEach(i => $(i).value = ''); $('vFile').value = ''; $('vFileName').textContent = 'JSON, .txt or .env - labels like "API Key:", apiKey=, quotes are all fine'; }
+  async function refresh() { try { render(await tw.vaultStatus()); } catch (_) {} }
+  $('vFile').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    if (f.size > 20000) { msg('That file is too big to be a credentials file.'); return; }
+    const r = new FileReader(); r.onload = () => { fileText = String(r.result || ''); $('vFileName').textContent = 'Loaded: ' + f.name + ' (not saved yet)'; msg(''); }; r.readAsText(f);
+  });
+  $('vClear').onclick = () => { clear(); msg(''); };
+  $('vVerify').onclick = async () => { const b = $('vVerify'); b.disabled = true; msg('Checking with Polymarket…', true); try { const r = await tw.vaultVerify(); render(r); msg(r && r.message, r && r.ok); } finally { b.disabled = false; } };
+  $('vSave').onclick = async () => {
+    const p = { text: fileText, private_key: $('vPk').value, funder: $('vFunder').value, key: $('vKey').value, secret: $('vSecret').value, passphrase: $('vPass').value };
+    if (!p.text && !p.private_key && !p.funder && !p.key && !p.secret && !p.passphrase) { msg('Pick a file or paste your wallet key and address first.'); return; }
+    const b = $('vSave'); b.disabled = true; msg('Verifying with Polymarket (read-only)…', true);
+    try { const r = await tw.vaultSave(p); if (r && r.ok) { clear(); render(r); } msg(r && r.message, r && r.ok); }
+    catch (_) { msg('Save failed. Nothing changed.'); }
+    finally { b.disabled = false; p.text = p.private_key = p.funder = p.key = p.secret = p.passphrase = ''; }
+  });
+  document.querySelectorAll('#mainnav button[data-t="vault"]').forEach(b => b.addEventListener('click', refresh));
+  refresh();
+})();

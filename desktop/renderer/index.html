@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:18896; media-src 'self' http://127.0.0.1:18896">
+<title>Tickwise</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="voice.css"></head>
+<body>
+<div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="34" height="34"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d399"/><stop offset=".55" stop-color="#38bdf8"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs>
+      <rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="#0b1018" stroke="url(#lg)" stroke-width="2"/>
+      <rect x="7" y="17" width="3.2" height="8" rx="1.2" fill="#3a4663"/><rect x="12" y="14" width="3.2" height="11" rx="1.2" fill="#3a4663"/><rect x="17" y="11" width="3.2" height="14" rx="1.2" fill="url(#lg)"/><rect x="22" y="7.5" width="3.2" height="17.5" rx="1.2" fill="url(#lg)"/>
+      <path d="M6.5 19.5l5-3.5 4.5-3.2 4.5-3.8 4-3" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><b class="grad">Tickwise</b><span>Polymarket 5-minute trader</span></div>
+  </div>
+  <nav id="mainnav">
+    <button data-t="dash" class="on">Dashboard</button><button data-t="trades">Trades</button><button data-t="compare">Paper vs Live</button><button data-t="log">Engine log</button><button data-t="vault">Vault</button><button data-t="set">Settings</button>
+  </nav>
+  <div class="hright">
+    <div class="health" id="health"></div>
+    <span id="modepill" class="pill mode">…</span>
+    <button id="quick" class="btn quick">…</button>
+  </div>
+</header>
+
+<main>
+<!-- ========== DASHBOARD ========== -->
+<section id="v-dash" class="view on">
+  <div class="grid g-hero">
+    <div class="glass hero">
+      <div class="hl"><span class="lbl">Wallet balance</span><span id="pillState" class="pill">…</span></div>
+      <div class="bal"><span class="cur">$</span><span id="heroBal">0.00</span></div>
+      <div class="chips">
+        <div class="chip"><label>Today</label><b id="chToday">-</b></div>
+        <div class="chip"><label>7 days</label><b id="chWeek">-</b></div>
+        <div class="chip"><label>All-time</label><b id="chAll">-</b></div>
+        <div class="chip"><label>Ledger equity</label><b id="chEq">-</b></div>
+      </div>
+      <canvas id="spark" class="spark"></canvas>
+    </div>
+    <div class="glass gauges">
+      <div class="gcell"><svg viewBox="0 0 100 100" class="ring"><circle class="trk" cx="50" cy="50" r="44"/><circle id="rWin" class="arc a1" cx="50" cy="50" r="44"/></svg><div class="gv"><b id="gWin">-</b><small>win rate</small></div></div>
+      <div class="gcell"><svg viewBox="0 0 100 100" class="ring"><circle class="trk" cx="50" cy="50" r="44"/><circle id="rRoi" class="arc a2" cx="50" cy="50" r="44"/></svg><div class="gv"><b id="gRoi">-</b><small>ROI / trade</small></div></div>
+      <div class="gcell"><svg viewBox="0 0 100 100" class="ring"><circle class="trk" cx="50" cy="50" r="44"/><circle id="rExp" class="arc a3" cx="50" cy="50" r="44"/></svg><div class="gv"><b id="gExp">-</b><small>exposure</small></div></div>
+      <div class="streak">
+        <div class="sh"><span class="lbl">Streak</span><b id="stCur">-</b><small class="muted" id="stBest"></small></div>
+        <div class="dots" id="dots"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="glass statsbar">
+    <div class="sh2"><span class="lbl">Performance</span><div class="seg sm" id="persel"><button data-p="today" class="on">Today</button><button data-p="week">7 days</button><button data-p="all">All-time</button></div></div>
+    <div class="sgrid" id="sgrid"></div>
+  </div>
+
+  <div class="glass wins">
+    <div class="sh2"><span class="lbl">Live 5-minute windows <small class="muted">market price vs model · indicative signal proximity</small></span><span class="muted small" id="winsrc"></span></div>
+    <div class="wgrid" id="wgrid"><div class="empty">Loading live markets…</div></div>
+  </div>
+
+  <div class="grid g-two">
+    <div class="glass chartcard">
+      <div class="sh2"><span class="lbl">Equity curve <small class="muted" id="ledname"></small></span><select id="ledsel"></select></div>
+      <canvas id="chart"></canvas>
+    </div>
+    <div class="glass feedcard">
+      <div class="sh2"><span class="lbl">Live trade feed</span><span class="livedot"></span></div>
+      <div id="feed" class="feed"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== TRADES ========== -->
+<section id="v-trades" class="view">
+  <div class="glass"><div class="sh2"><span class="lbl">Open positions</span></div><div class="scroll sm"><table id="tbPos"><thead><tr><th>Market</th><th>Side</th><th class="r">Price</th><th class="r">Shares</th><th class="r">Cost</th><th>Settles in</th></tr></thead><tbody></tbody></table></div></div>
+  <div class="glass"><div class="sh2"><span class="lbl">Redeem queue <small class="muted">winnings waiting to be claimed to your wallet - auto-claimed while the trader runs</small></span></div><div class="scroll sm"><table id="tbRed"><thead><tr><th>Market</th><th>Condition</th><th class="r">Attempts</th></tr></thead><tbody></tbody></table></div></div>
+  <div class="glass"><div class="sh2"><span class="lbl">Trade history <small class="muted">click a row to open the market on Polymarket</small></span>
+    <div class="seg sm" id="filt"><button data-f="all" class="on">All</button><button data-f="WIN">Wins</button><button data-f="LOSS">Losses</button><button data-f="OPEN">Open</button><button data-f="MISS">Missed</button></div></div>
+    <div class="scroll"><table id="tbTrades"><thead><tr><th>Time</th><th>Market</th><th>Side</th><th class="r">Price</th><th class="r">Size</th><th class="r">Cost</th><th>Result</th><th class="r">PnL</th></tr></thead><tbody></tbody></table></div></div>
+</section>
+
+<!-- ========== COMPARE ========== -->
+<section id="v-compare" class="view">
+  <div class="glass"><div class="sh2"><span class="lbl">Return on bankroll <small class="muted">all ledgers on this PC, % since start</small></span><div class="legend" id="cmpLegend"></div></div><canvas id="cmpChart" class="tall"></canvas></div>
+  <div class="glass"><div class="sh2"><span class="lbl">Ledger comparison <small class="muted">paper variants vs the live ledger</small></span></div>
+    <div class="scroll"><table id="tbCmp"><thead><tr><th>Ledger</th><th>Type</th><th class="r">Fills</th><th class="r">Settled</th><th class="r">Win %</th><th class="r">Avg ROI / trade</th><th class="r">PnL</th><th class="r">Return on bankroll</th><th class="r">Max drawdown</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted small">Paper ledgers use simulated fills; the live ledger uses real fills. Compare them over a similar time span before drawing conclusions.</p></div>
+</section>
+
+<!-- ========== LOG ========== -->
+<section id="v-log" class="view"><div class="glass"><div class="sh2"><span class="lbl">Engine log</span><span class="muted small">live tail · secrets are redacted</span></div><pre id="logbox"></pre></div></section>
+
+<!-- ========== SETTINGS ========== -->
+<section id="v-vault" class="view">
+  <div class="grid g-two">
+  <div class="glass vault">
+    <div class="sh2"><span class="lbl">Credential vault <small class="muted">Polymarket wallet · CLOB key · secret · passphrase</small></span><span id="vBadge" class="pill">…</span></div>
+    <div class="vstat" id="vStat">Loading…</div>
+    <div class="vrow"><button class="btn sm" id="vVerify">Verify current credentials</button></div>
+    <p class="muted small">Your current credentials stay in place and keep trading. Values are never shown, logged or sent back to this screen.</p>
+  </div>
+  <div class="glass vault">
+    <div class="sh2"><span class="lbl">Add or replace credentials <small class="muted">wallet key + address required; API trio optional</small></span></div>
+    <label class="vfile"><input type="file" id="vFile" accept=".json,.txt,.env,.csv,text/plain,application/json"><span>Choose the file Polymarket gave you</span><small id="vFileName" class="muted">JSON, .txt or .env - labels like "API Key:", apiKey=, quotes are all fine</small></label>
+    <div class="vor muted small">or paste each value</div>
+    <input class="vin" id="vPk" type="password" autocomplete="off" spellcheck="false" placeholder="Wallet private key (from Polymarket: Settings → Export private key)">
+    <input class="vin" id="vFunder" type="text" autocomplete="off" spellcheck="false" placeholder="Polymarket wallet address (0x…, shown on your Polymarket profile)">
+    <input class="vin" id="vKey" type="password" autocomplete="off" spellcheck="false" placeholder="API key">
+    <input class="vin" id="vSecret" type="password" autocomplete="off" spellcheck="false" placeholder="Secret">
+    <input class="vin" id="vPass" type="password" autocomplete="off" spellcheck="false" placeholder="Passphrase (API key / secret / passphrase optional: derived from your wallet key if blank)">
+    <div class="vrow"><button class="btn go" id="vSave">Verify &amp; save</button><button class="btn ghost" id="vClear">Clear</button></div>
+    <div class="msg" id="vMsg"></div>
+    <p class="muted small">Saving first checks the new credentials with Polymarket (read-only). If they pass, the old file is backed up (encrypted), the new one is written with locked-down permissions, and the engine switches on its next restart outside the 15-80 s entry zone.</p>
+  </div>
+  </div>
+</section>
+<section id="v-set" class="view">
+  <div class="grid g-two">
+  <div class="glass settings">
+    <div class="sh2"><span class="lbl">Trading</span></div>
+    <div class="srow"><div><b>Trading mode</b><p class="muted">Edits only <code>MODE</code> in config.json. Live asks for confirmation. Restart to apply.</p></div><div class="seg"><button id="mPaper">Paper</button><button id="mLive">Live</button></div></div>
+    <div class="srow"><div><b>Bankroll (USD)</b><p class="muted"><code>LIVE_BANKROLL</code> is set from the live wallet on each start. Trades until balance &lt; min order (5 shares / $1 + fees). No cash-fraction halt.</p></div><div class="inl"><input id="bank" type="number" min="0" step="0.5"><button id="saveBank" class="btn ghost">Save</button></div></div>
+    <div class="srow"><div><b>Max live positions per 5-min window</b><p class="muted"><code>MAX_LIVE_PER_WINDOW</code> - 0 = unlimited. Applies on restart.</p></div><div class="inl"><input id="maxw" type="number" min="0" max="50" step="1"><button id="saveMaxw" class="btn ghost">Save</button></div></div>
+    <div class="srow"><div><b>Trader controls</b><p class="muted">Start/Stop also manage the logon scheduled task.</p></div><div class="inl"><button id="btnStart" class="btn go">▶ Start</button><button id="btnStop" class="btn stop">■ Stop</button><button id="btnRestart" class="btn ghost">↻ Restart</button></div></div>
+    <div id="msg" class="msg"></div>
+  </div>
+  <div class="glass settings">
+    <div class="sh2"><span class="lbl">App</span></div>
+    <div class="srow"><div><b>Launch Tickwise at login</b><p class="muted">Starts minimized to the tray.</p></div><label class="sw"><input type="checkbox" id="login"><i></i></label></div>
+    <div class="srow"><div><b>Windows notifications</b><p class="muted">Fills, wins, losses, claims and trader up/down.</p></div><label class="sw"><input type="checkbox" id="notif"><i></i></label></div>
+    <div class="srow"><div><b>Sound effects</b><p class="muted">Short tones on fill / win / loss.</p></div><div class="inl"><button id="testNotif" class="btn ghost">Test</button><label class="sw"><input type="checkbox" id="snd"><i></i></label></div></div>
+    <div class="srow"><div><b>Trader auto-start (logon task)</b><p class="muted">Scheduled task that launches the watchdog at logon.</p></div><label class="sw"><input type="checkbox" id="taskon"><i></i></label></div>
+    <div class="srow"><div><b>Trader folder</b><p class="muted" id="dirtxt"></p></div><button id="openDir" class="btn ghost">Open</button></div>
+  </div>
+  </div>
+  <div class="glass settings">
+    <div class="sh2"><span class="lbl">Health &amp; diagnostics</span><button id="refWallet" class="btn ghost sm">Refresh wallet</button></div>
+    <div class="diag" id="diag"></div>
+    <p class="muted small">Tickwise v<span id="ver"></span> · all data is read locally from the trader folder, plus public Polymarket market data · credentials are never read or displayed.</p>
+  </div>
+</section>
+</main>
+<div id="toasts"></div>
+<script src="app.js"></script>
+<script src="vault.js"></script>
+<script src="voice.js"></script></body></html>

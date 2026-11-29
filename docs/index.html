@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tickwise: automated trader for Polymarket 5-minute crypto markets</title>
+<meta name="description" content="Tickwise trades Polymarket's 5-minute crypto Up/Down markets on autopilot: 7 coins, late-window entries, sub-millisecond order posting. Free Windows download.">
+<link rel="icon" href="icon.png">
+<meta property="og:title" content="Tickwise: Polymarket 5-minute crypto trader">
+<meta property="og:description" content="Seven coins, late-window entries, sub-millisecond order posting. Free download for Windows.">
+<meta property="og:image" content="icon.png">
+<style>
+:root{--bg:#0b0f17;--bg2:#101726;--card:#131c2e;--line:#22304a;--txt:#e7ecf5;--mut:#93a1b8;--acc:#33d69f;--acc2:#4aa8ff;--warn:#ffb547;--bad:#ff6b6b}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--txt);line-height:1.6}
+a{color:var(--acc2)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 22px}
+nav{position:sticky;top:0;z-index:5;background:rgba(11,15,23,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:62px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:var(--txt);text-decoration:none}
+.brand img{width:30px;height:30px;border-radius:8px}
+nav .links a{color:var(--mut);text-decoration:none;margin-left:22px;font-size:15px}
+nav .links a:hover{color:var(--txt)}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px;border-radius:12px;font-weight:700;text-decoration:none;font-size:16px;transition:transform .15s,box-shadow .15s}
+.btn.primary{background:linear-gradient(135deg,var(--acc),#20b884);color:#04140d;box-shadow:0 8px 30px rgba(51,214,159,.25)}
+.btn.primary:hover{transform:translateY(-2px);box-shadow:0 12px 36px rgba(51,214,159,.35)}
+.btn.ghost{border:1px solid var(--line);color:var(--txt)}
+.btn.ghost:hover{border-color:var(--acc2)}
+.btn.sm{padding:9px 16px;font-size:14px}
+header.hero{padding:86px 0 64px;background:radial-gradient(900px 420px at 80% -10%,rgba(74,168,255,.18),transparent),radial-gradient(700px 380px at 0% 10%,rgba(51,214,159,.14),transparent)}
+.hero .grid{display:grid;grid-template-columns:1.15fr .85fr;gap:44px;align-items:center}
+.pill{display:inline-block;padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:var(--mut);font-size:13px;margin-bottom:18px;background:var(--bg2)}
+.pill b{color:var(--acc)}
+h1{font-size:clamp(34px,5.4vw,58px);line-height:1.08;margin:0 0 18px;letter-spacing:-.02em}
+h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{font-size:19px;color:var(--mut);max-width:600px;margin:0 0 30px}
+.cta{display:flex;gap:14px;flex-wrap:wrap}
+.small{font-size:13px;color:var(--mut)}
+.panel{background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.panel .row{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px dashed var(--line);font-size:15px}
+.panel .row:last-child{border:0}
+.tag{font-size:12px;font-weight:700;padding:3px 9px;border-radius:6px}
+.up{background:rgba(51,214,159,.15);color:var(--acc)}.down{background:rgba(255,107,107,.13);color:var(--bad)}
+.coins{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.coin{padding:5px 11px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-weight:700;font-size:13px}
+section{padding:72px 0}
+section.alt{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+h2{font-size:clamp(26px,3.6vw,38px);margin:0 0 12px;letter-spacing:-.01em}
+.sub{color:var(--mut);margin:0 0 36px;max-width:700px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+.card h3{margin:6px 0 8px;font-size:18px}
+.card p{margin:0;color:var(--mut);font-size:15px}
+.ico{font-size:26px}
+.steps{counter-reset:s;display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.step{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 20px 20px}
+.step:before{counter-increment:s;content:counter(s);position:absolute;top:-14px;left:18px;width:30px;height:30px;border-radius:50%;background:var(--acc);color:#04140d;font-weight:800;display:flex;align-items:center;justify-content:center}
+.step h3{margin:8px 0 6px;font-size:17px}.step p{margin:0;color:var(--mut);font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-bottom:18px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;text-align:center}
+.stat b{display:block;font-size:34px;letter-spacing:-.02em}
+.stat span{color:var(--mut);font-size:14px}
+.note{border-left:3px solid var(--warn);background:rgba(255,181,71,.07);padding:14px 18px;border-radius:0 12px 12px 0;color:#f3dcb4;font-size:15px}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin-bottom:12px}
+summary{cursor:pointer;font-weight:700;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";float:right;color:var(--acc);font-size:20px;line-height:1}
+details[open] summary:after{content:"–"}
+details p{color:var(--mut);margin:10px 0 0}
+.dl{text-align:center;padding:80px 0;background:radial-gradient(600px 300px at 50% 0%,rgba(51,214,159,.16),transparent)}
+.risk{background:#1a1212;border:1px solid #4a2626;border-radius:16px;padding:24px;color:#f1c9c9}
+.risk h3{margin:0 0 8px;color:#ffb3b3}
+footer{padding:34px 0;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:.92em}
+@media (max-width:900px){.hero .grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}nav .links a:not(.btn){display:none}}
+@media (max-width:560px){.cards,.steps{grid-template-columns:1fr}header.hero{padding:56px 0 44px}section{padding:56px 0}.btn{width:100%;justify-content:center}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="#"><img src="icon.png" alt="">Tickwise</a>
+  <div class="links"><a href="#how">How it works</a><a href="#features">Features</a><a href="#setup">Setup</a><a href="#faq">FAQ</a><a class="btn primary sm" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/Tickwise-Setup.exe">Download</a></div>
+</div></nav>
+
+<header class="hero"><div class="wrap grid">
+  <div>
+    <div class="pill"><b>v1.0.0</b> · free Windows download</div>
+    <h1>Polymarket's 5-minute crypto markets, <span>traded on autopilot.</span></h1>
+    <p class="lead">Tickwise watches seven coins every five minutes. It waits until the last 15 to 80 seconds of each window and only buys when the odds are strongly in its favor. Orders go out in under a millisecond.</p>
+    <div class="cta">
+      <a class="btn primary" id="dl-hero" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/Tickwise-Setup.exe">⬇ Download for Windows</a>
+      <a class="btn ghost" href="https://github.com/mknight2690-sys/tickwise">View source on GitHub</a>
+    </div>
+    <p class="small" style="margin-top:14px">Starts in paper mode, so you can watch it work before any real money is involved. Not financial advice.</p>
+  </div>
+  <div class="panel" aria-label="Example of what Tickwise watches">
+    <div class="row"><span class="small">Market</span><span class="small">5-minute Up / Down</span></div>
+    <div class="row"><span>Entry window</span><b>last 15–80 s</b></div>
+    <div class="row"><span>Min. model confidence</span><b>80%</b></div>
+    <div class="row"><span>Max price paid</span><b>92¢</b></div>
+    <div class="row"><span>Min. net edge after fees</span><b>3¢</b></div>
+    <div class="row"><span>Decide → order posted</span><b style="color:var(--acc)">0–0.5 ms</b></div>
+    <div class="coins"><span class="coin">BTC</span><span class="coin">ETH</span><span class="coin">SOL</span><span class="coin">XRP</span><span class="coin">DOGE</span><span class="coin">BNB</span><span class="coin">HYPE</span></div>
+  </div>
+</div></header>
+
+<section id="how"><div class="wrap">
+  <h2>How it works</h2>
+  <p class="sub">Every five minutes Polymarket opens a market for each coin: will it close the window higher (Up) or lower (Down)? Tickwise prices those markets with live exchange data and only acts when the numbers line up.</p>
+  <div class="cards">
+    <div class="card"><div class="ico">📡</div><h3>Live feeds</h3><p>It streams spot prices from the crypto exchanges along with the Polymarket order book for each coin's current window.</p></div>
+    <div class="card"><div class="ico">🧮</div><h3>Conservative model</h3><p>It estimates the chance of Up or Down using the cautious end of its range, and trades only when that is 80% or higher and the price still leaves at least 3¢ of edge after fees.</p></div>
+    <div class="card"><div class="ico">⚡</div><h3>Late, fast entries</h3><p>Entries happen only in the final 15 to 80 seconds. Orders are pre-signed and posted at once, so the decide-to-post time logs at 0 to 0.5 ms.</p></div>
+  </div>
+</div></section>
+
+<section id="features" class="alt"><div class="wrap">
+  <h2>Everything in one desktop app</h2>
+  <p class="sub">This is the same build that runs live today: the engine, a watchdog and a control panel.</p>
+  <div class="cards">
+    <div class="card"><div class="ico">📊</div><h3>Live dashboard</h3><p>Shows wallet balance, open bets, win rate and engine health, with a heartbeat every few seconds.</p></div>
+    <div class="card"><div class="ico">🔐</div><h3>Vault tab</h3><p>You add your Polymarket wallet key and address inside the app. They are checked with Polymarket, stored with locked-down permissions and never shown again.</p></div>
+    <div class="card"><div class="ico">🧪</div><h3>Paper mode first</h3><p>It simulates every trade with no real money until you choose to go live.</p></div>
+    <div class="card"><div class="ico">🛡️</div><h3>Built-in guards</h3><p>It skips a side when the other side is already priced at 80¢ or more, uses minimum-size bets while the wallet is small, and refuses live mode unless you confirm it in writing.</p></div>
+    <div class="card"><div class="ico">🔁</div><h3>Self-healing watchdog</h3><p>It restarts the engine if it stops, waits out VPN or geoblock drops, and never restarts in the middle of an entry window.</p></div>
+    <div class="card"><div class="ico">🔔</div><h3>Alerts and logs</h3><p>Desktop notifications for wins and problems, a full trade history, a paper-vs-live comparison and the engine log.</p></div>
+  </div>
+</div></section>
+
+<section id="results"><div class="wrap">
+  <h2>Live results so far</h2>
+  <p class="sub">These are real numbers from the reference live install, from a <b>small sample</b>: one overnight run on Nov 28–29, 2026.</p>
+  <div class="stats">
+    <div class="stat"><b>70</b><span>live bets</span></div>
+    <div class="stat"><b>43</b><span>wins</span></div>
+    <div class="stat"><b>61%</b><span>win rate</span></div>
+    <div class="stat"><b style="color:var(--acc)">+$155</b><span>net, approx.</span></div>
+  </div>
+  <div class="note">One night is not a track record. Our own strict backtests of this version over Sep–Nov 2026 were mixed: they came out negative under realistic fill assumptions and positive only under best-case fills. Expect losing stretches.</div>
+</div></section>
+
+<section id="setup" class="alt"><div class="wrap">
+  <h2>Up and running in minutes</h2>
+  <p class="sub">Windows 10 or 11. Tickwise installs the Python it needs for you.</p>
+  <div class="steps">
+    <div class="step"><h3>Download &amp; install</h3><p>Run <code>Tickwise-Setup.exe</code>. If SmartScreen warns you about an unsigned app, choose <i>More info → Run anyway</i>.</p></div>
+    <div class="step"><h3>Set up the engine</h3><p>On first launch, click <b>Set up now</b>. Tickwise installs its engine and starts in paper mode.</p></div>
+    <div class="step"><h3>Open the Vault tab</h3><p>Open the app, go to the <b>Vault</b> tab, and add your Polymarket wallet private key and wallet address. The API key is optional.</p></div>
+    <div class="step"><h3>Watch, then go live</h3><p>Press <b>Start</b> and watch paper trades. When you're ready, follow the <a href="https://github.com/mknight2690-sys/tickwise#going-live-real-money">Going live</a> steps.</p></div>
+  </div>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <h2>FAQ</h2>
+  <details><summary>Is Tickwise free?</summary><p>Yes. Version 1.0.0 is a free download, and the source is on GitHub.</p></details>
+  <details><summary>Do I need a Polymarket account?</summary><p>Yes. In live mode Tickwise trades from your own Polymarket wallet, which you add in the Vault tab. Paper mode works without one.</p></details>
+  <details><summary>Where are my keys stored? Can anyone see them?</summary><p>Only on your PC, in the engine's <code>live</code> folder, with permissions locked to you, and with a Windows DPAPI-encrypted copy. The Vault tab never displays them after saving, and Tickwise only uses them on your PC to sign and authenticate your own Polymarket orders.</p></details>
+  <details><summary>Will it work in my country?</summary><p>Polymarket blocks trading in some countries, including the US. Tickwise checks Polymarket's geoblock status and waits while you're blocked. It is your responsibility to follow Polymarket's terms and your local laws.</p></details>
+  <details><summary>How much money do I need?</summary><p>The exchange minimum is about $1 per order plus fees. Tickwise places minimum-size bets until your wallet passes $102 and then sizes bets as a fraction of your balance. Only use money you can afford to lose.</p></details>
+  <details><summary>Does it run on Mac or Linux?</summary><p>The installer is Windows only. The Python engine is portable, but the watchdog and Vault encryption are built for Windows.</p></details>
+  <details><summary>Why does Windows warn me about the installer?</summary><p>The installer isn't code-signed yet, so SmartScreen shows a warning. You can check the source and see the build log in the GitHub Actions workflow that produces the exe.</p></details>
+</div></section>
+
+<section class="dl"><div class="wrap">
+  <h2>Ready to see it trade?</h2>
+  <p class="sub" style="margin:0 auto 26px">Install it, watch it in paper mode, and decide for yourself.</p>
+  <a class="btn primary" id="dl-bottom" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/Tickwise-Setup.exe">⬇ Download Tickwise for Windows</a>
+  <p class="small" style="margin-top:12px"><a href="https://github.com/mknight2690-sys/tickwise/releases/latest">Release notes</a> · <a href="https://github.com/mknight2690-sys/tickwise">Source code</a></p>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap">
+  <div class="risk"><h3>⚠️ Risk disclaimer</h3>
+  Tickwise is software, not financial advice. In live mode it places real-money trades on prediction markets, and you can lose some or all of the money in your wallet. Past results, live or backtested, do not guarantee future results. The live figures above are from a small sample. Use Tickwise only with money you can afford to lose, and only where it is legal for you. The software is provided as is, without warranty.</div>
+</div></section>
+
+<footer><div class="wrap">© 2026 Tickwise · Not affiliated with Polymarket · <a href="https://github.com/mknight2690-sys/tickwise/blob/main/LICENSE">License</a></div></footer>
+</body>
+</html>

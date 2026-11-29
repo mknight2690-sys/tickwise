@@ -1,0 +1,78 @@
+{
+  "name": "tickwise",
+  "productName": "Tickwise",
+  "version": "1.0.0",
+  "description": "Tickwise - Polymarket 5-minute crypto Up/Down trader (desktop control panel + engine)",
+  "main": "main.js",
+  "author": "Tickwise",
+  "license": "SEE LICENSE IN ../LICENSE",
+  "scripts": {
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.tickwise.desktop",
+    "productName": "Tickwise",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "build/icon.ico",
+      "build/icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "engine",
+        "to": "engine",
+        "filter": [
+          "*.py",
+          "*.ps1",
+          "requirements.txt",
+          "config.example.json"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Tickwise",
+      "runAfterFinish": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "Tickwise-Setup.exe"
+    },
+    "publish": null
+  }
+}

@@ -1,0 +1,89 @@
+# Tickwise
+
+**Tickwise trades Polymarket's 5-minute crypto Up/Down markets automatically.** It watches BTC, ETH, SOL, XRP, DOGE, BNB and HYPE, prices each 5-minute window from live exchange feeds, and buys the side it rates as very likely to win in the last 15 to 80 seconds before the window closes.
+
+This repository is the version that is running live right now: the Python trading engine, the Tickwise desktop app (Electron), and the optional Tickwise Web dashboard. Personal credentials, ledgers and logs are **not** included.
+
+**Download:** [Tickwise-Setup.exe (latest release)](https://github.com/mknight2690-sys/tickwise/releases/latest/download/Tickwise-Setup.exe) · **Website:** https://mknight2690-sys.github.io/tickwise/
+
+> ⚠️ **Risk disclaimer.** Tickwise is not financial advice. In live mode it places real-money orders from your Polymarket wallet, and you can lose some or all of that money. Past results, live or backtested, do not guarantee future results. Use it only with money you can afford to lose, and only where Polymarket is legal for you.
+
+## How it works
+
+1. **Feeds.** Streams spot prices from crypto exchanges and the Polymarket order book for each coin's current 5-minute market.
+2. **Model.** Estimates the probability that the window closes Up or Down, using a conservative (worst-case) estimate.
+3. **Entry rule (live variant `v3_late_z`).** Only enters 15 to 80 seconds before close, when the conservative probability is at least 80%, the ask is 92¢ or less, and the net edge after fees is at least 3¢. It also skips a side when the opposite side is already priced at 80¢ or more (`FADE_OPP_ASK_MAX`).
+4. **Execution.** Orders are pre-signed and posted concurrently. On the live install, decision-to-post time logs at 0 to 0.5 ms.
+5. **Sizing.** Places minimum-size bets until the wallet passes `MIN_BET_BELOW_EQUITY` (default $102), then sizes as a fraction of equity.
+6. **Watchdog.** `watchdog.ps1` keeps the engine running, waits out VPN or geoblock outages, and never restarts inside the entry zone.
+
+## Install (Windows 10/11)
+
+1. Download and run **Tickwise-Setup.exe**. The installer is unsigned, so Windows SmartScreen may warn you: choose *More info → Run anyway*.
+2. On first launch, Tickwise offers to **set up the engine**. It copies the engine to `%USERPROFILE%\PolyPaperLive`, installs Python 3.12 with winget if it is missing, creates a virtual environment, installs the requirements, writes `config.json` in **PAPER mode**, and registers the `PolyPaperLive` logon task.
+3. Press **Start** in the app. Paper mode simulates trades with no real money.
+
+### Add your keys: open the app → Vault tab
+
+Credentials are only entered in the app's **Vault** tab. Nothing is hardcoded.
+
+- **Wallet private key**: from Polymarket's *Settings → Export private key*.
+- **Wallet address**: the 0x… address on your Polymarket profile (the "funder"/proxy wallet).
+- **API key / secret / passphrase** (optional): leave them blank and Tickwise derives them from your wallet key.
+
+The Vault checks the credentials with Polymarket (read-only) before saving. It writes them to `live\poly_clob.txt` with locked-down permissions, keeps a DPAPI-encrypted copy, and never displays them again.
+
+### Going live (real money)
+
+Do this only after you have watched paper mode and read the disclaimer.
+
+1. Fund your Polymarket wallet with pUSD/USDC (the minimum order is about $1 plus fees).
+2. Edit `%USERPROFILE%\PolyPaperLive\config.json`:
+   - `"MODE": "live"`
+   - `"LIVE_CONFIRM": "I_UNDERSTAND_REAL_MONEY"`
+   - fill in `LIVE_OVERRIDE_BY_OWNER` with your name, a quote and a timestamp (the engine refuses live mode without it)
+   - optionally `"LIVE_ONLY": true` to skip paper simulations (this is how the reference live install runs)
+3. In Tickwise, press **Stop** and then **Start**. If the engine refuses, it writes the reason to `LIVE_REFUSED.txt`.
+
+### VPN / geoblock
+
+Polymarket blocks trading from some countries, including the US. The engine checks `https://polymarket.com/api/geoblock` before each start and waits while you are blocked. Follow Polymarket's terms and your local laws. Tickwise does not provide a VPN.
+
+## Manual install (from source)
+
+```powershell
+git clone https://github.com/mknight2690-sys/tickwise
+cd tickwise\engine
+powershell -ExecutionPolicy Bypass -File setup.ps1   # venv, requirements, config.json (paper), logon task
+# desktop app from source:
+cd ..\desktop; New-Item -ItemType Directory engine; Copy-Item ..\engine\* engine\; npm install; npx electron .
+```
+
+To run the engine directly, use `venv\Scripts\python.exe engine.py`. Use `start.ps1`, `stop.ps1` and `restart.ps1` to control the watchdog task.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `engine/` | Python engine (`engine.py`, `feeds.py`, `executors.py`, `fillmodel.py`, `criterion.py`), credential loader (`live_creds.py`), Vault helper (`vault.py`), preflight and status, watchdog and control scripts, `config.example.json` |
+| `desktop/` | Tickwise desktop app (Electron): dashboard, trades, paper vs live, engine log, **Vault**, settings |
+| `web/` | Optional Tickwise Web server (Node) that serves the same UI on your LAN behind a passcode. Copy `web_config.example.json` to `web_config.json` |
+| `docs/` | GitHub Pages site |
+| `.github/workflows/release.yml` | Builds `Tickwise-Setup.exe` on Windows and attaches it to each `v*` release |
+
+## Live results so far (small sample)
+
+On Nov 28-29, 2026, the reference live install placed **70 bets, won 43, and finished about +$155 net**. That is one short run, not a track record. Our own strict backtests of the current version over Sep-Nov 2026 were mixed: they came out negative under realistic fill assumptions and positive only under best-case fills.
+
+## Changes from the live install
+
+These changes were needed to publish safely. The trading logic and thresholds are unchanged.
+
+- Personal credentials, wallet, ledgers, logs, heartbeat and calibration files were removed. `config.json` is replaced by `config.example.json`, which defaults to PAPER mode and keeps the live thresholds.
+- Hardcoded `C:\Users\…` paths in the scripts now use `$PSScriptRoot`.
+- The Vault tab also accepts the wallet private key and address, so a new user can set up entirely from the app. It also grants file access to the current Windows user.
+- The desktop app installs the bundled engine on first run (`setup.ps1`).
+
+## License
+
+See [LICENSE](LICENSE). Provided as is, without warranty.
