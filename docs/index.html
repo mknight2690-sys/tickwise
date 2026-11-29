@@ -74,12 +74,17 @@ footer{padding:34px 0;color:var(--mut);font-size:14px;border-top:1px solid var(-
 code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:.92em}
 @media (max-width:900px){.hero .grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}nav .links a:not(.btn){display:none}}
 @media (max-width:560px){.cards,.steps{grid-template-columns:1fr}header.hero{padding:56px 0 44px}section{padding:56px 0}.btn{width:100%;justify-content:center}}
+.keysbox{margin-top:18px;padding:16px 18px;border:1px solid rgba(46,229,157,.35);border-radius:14px;background:rgba(46,229,157,.06)}
+.keysbox h3{margin:0 0 8px;font-size:1.05rem}.keysbox ol{margin:0 0 10px;padding-left:20px}.keysbox li{margin:4px 0}
+.shot{display:block;width:100%;height:auto;border-radius:12px;border:1px solid rgba(255,255,255,.12);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}@media(max-width:760px){.opts{grid-template-columns:1fr}}
+.opt{padding:16px 18px;border:1px solid rgba(255,255,255,.12);border-radius:14px}.opt h3{margin:0 0 6px}
 </style>
 </head>
 <body>
 <nav><div class="wrap">
   <a class="brand" href="#"><img src="icon.png" alt="">Tickwise</a>
-  <div class="links"><a href="#how">How it works</a><a href="#features">Features</a><a href="#setup">Setup</a><a href="#faq">FAQ</a><a class="btn primary sm" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">Download</a></div>
+  <div class="links"><a href="#how">How it works</a><a href="#features">Features</a><a href="#setup">Setup</a><a href="#keys">Keys</a><a href="#faq">FAQ</a><a class="btn primary sm" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">Download</a></div>
 </div></nav>
 
 <header class="hero"><div class="wrap grid">
@@ -90,6 +95,16 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
     <div class="cta">
       <a class="btn primary" id="dl-hero" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download for Windows</a>
       <a class="btn ghost" href="https://github.com/mknight2690-sys/tickwise">View source on GitHub</a>
+    </div>
+    <div class="keysbox" id="quick-keys">
+      <h3>🔐 Set up your keys (after installing)</h3>
+      <ol>
+        <li>Open Tickwise and go to the <b>Vault</b> tab.</li>
+        <li><b>Option A:</b> put your Polymarket <b>private key, API key, secret and passphrase</b> in a text file on your computer (labels optional, any order), click <b>Choose the file</b>, then <b>Verify &amp; save</b>.</li>
+        <li><b>Option B:</b> copy-paste each one into its own field, then <b>Verify &amp; save</b>.</li>
+      </ol>
+      <p class="small" style="margin:0 0 10px">No wallet address needed: Tickwise finds your trading wallet from the private key. <a href="#keys">Full key setup guide →</a></p>
+      <img class="shot" src="vault.png" alt="Tickwise Vault tab: four fields (private key, API key, secret, passphrase), file picker and Verify &amp; save button" loading="eager">
     </div>
     <p class="small" style="margin-top:14px">Starts in paper mode, so you can watch it work before any real money is involved. Not financial advice.</p>
   </div>
@@ -145,14 +160,25 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
   <div class="steps">
     <div class="step"><h3>Download &amp; install</h3><p>Run <code>TickwiseSetup.exe</code>. It adds Start Menu and desktop shortcuts and an uninstaller. If SmartScreen warns you about an unsigned app, choose <i>More info → Run anyway</i>.</p></div>
     <div class="step"><h3>Set up the engine</h3><p>On first launch, click <b>Set up now</b>. Tickwise installs its engine and starts in paper mode.</p></div>
-    <div class="step"><h3>Open the Vault tab</h3><p>Open the app, go to the <b>Vault</b> tab, and add your Polymarket private key. API key, secret and passphrase are optional, and there is no wallet address to type.</p></div>
+    <div class="step"><h3>Open the Vault tab</h3><p>In the <b>Vault</b> tab, load a text file with your private key, API key, secret and passphrase, or paste each into its own field, then click <b>Verify &amp; save</b>. <a href="#keys">Details</a>.</p></div>
     <div class="step"><h3>Watch, then go live</h3><p>Press <b>Start</b> and watch paper trades. When you're ready, follow the <a href="https://github.com/mknight2690-sys/tickwise#going-live-real-money">Going live</a> steps.</p></div>
   </div>
 </div></section>
 
+<section id="keys"><div class="wrap">
+  <h2>Set up your keys</h2>
+  <p class="sub">Tickwise needs four things from Polymarket: your <b>private key</b>, <b>API key</b>, <b>secret</b> and <b>passphrase</b>. You never type a wallet address; Tickwise works it out from the private key. Open the app and go to the <b>Vault</b> tab, then use either option.</p>
+  <div class="opts">
+    <div class="opt"><h3>Option A: load a file</h3><p>Put your private key, API key, secret and passphrase in a text file on your computer. Labels are optional (for example <code>PRIVATE_KEY=…</code>) and any order works. In the Vault tab click <b>Choose the file Polymarket gave you</b>, pick the file, check the masked preview, then click <b>Verify &amp; save</b>.</p></div>
+    <div class="opt"><h3>Option B: copy-paste</h3><p>Copy each credential and paste it into its own field: <b>Wallet private key</b>, <b>API key</b>, <b>Secret</b>, <b>Passphrase</b>. Then click <b>Verify &amp; save</b>. (API key, secret and passphrase are optional; Tickwise can derive them from the private key.)</p></div>
+  </div>
+  <img class="shot" src="vault.png" alt="Tickwise Vault tab with the four credential fields empty">
+  <p class="small" style="margin-top:12px">Verify &amp; save checks the credentials with Polymarket first (read-only). Only if they pass are they stored, with locked-down file permissions and an encrypted backup of the old ones. Values are never shown again. <b>Verify current credentials</b> re-checks what's saved at any time. Builder keys are not trading keys and will be rejected with a clear message.</p>
+</div></section>
+
 <section id="faq"><div class="wrap">
   <h2>FAQ</h2>
-  <details><summary>Is Tickwise free?</summary><p>Yes. Version 1.0.0 is a free download, and the source is on GitHub.</p></details>
+  <details><summary>Is Tickwise free?</summary><p>Yes. Tickwise is a free download, and the source is on GitHub.</p></details>
   <details><summary>Do I need a Polymarket account?</summary><p>Yes. In live mode Tickwise trades from your own Polymarket wallet, which you add in the Vault tab. Paper mode works without one.</p></details>
   <details><summary>Where are my keys stored? Can anyone see them?</summary><p>Only on your PC, in the engine's <code>live</code> folder, with permissions locked to you, and with a Windows DPAPI-encrypted copy. The Vault tab never displays them after saving, and Tickwise only uses them on your PC to sign and authenticate your own Polymarket orders.</p></details>
   <details><summary>Will it work in my country?</summary><p>Polymarket blocks trading in some countries, including the US. Tickwise checks Polymarket's geoblock status and waits while you're blocked. It is your responsibility to follow Polymarket's terms and your local laws.</p></details>

@@ -24,9 +24,16 @@ This repository is the version that is running live right now: the Python tradin
 2. On first launch, Tickwise offers to **set up the engine**. It copies the engine to `%USERPROFILE%\PolyPaperLive`, installs Python 3.12 with winget if it is missing, creates a virtual environment, installs the requirements, writes `config.json` in **PAPER mode**, and registers the `PolyPaperLive` logon task.
 3. Press **Start** in the app. Paper mode simulates trades with no real money.
 
-### Add your keys: open the app → Vault tab
+### Set up your keys (Vault tab)
 
-Credentials are only entered in the app's **Vault** tab. Nothing is hardcoded.
+Credentials are only entered in the app's **Vault** tab. Nothing is hardcoded. Tickwise needs your Polymarket **private key, API key, secret and passphrase**; there is no wallet address field.
+
+- **Option A: load a file.** Put your private key, API key, secret and passphrase in a text file on your computer (labels optional, any order). In the Vault tab click **Choose the file Polymarket gave you**, check the masked preview, then click **Verify & save**.
+- **Option B: copy-paste.** Paste each credential into its own field (Wallet private key, API key, Secret, Passphrase) and click **Verify & save**.
+
+![Tickwise Vault tab with the four credential fields empty](docs/vault.png)
+
+Field details:
 
 - **Wallet private key**: from Polymarket's *Settings → Export private key*.
 - You do **not** enter a wallet address: Tickwise derives it from your private key and finds your Polymarket trading wallet (deposit wallet / proxy / safe) and its signature type automatically.
