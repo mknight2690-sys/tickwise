@@ -59,7 +59,7 @@ jobs:
 
             1. Download `TickwiseSetup.exe` and run it (Windows may show a SmartScreen warning because the installer is unsigned: More info -> Run anyway).
             2. Tickwise asks to set up its engine (installs Python 3.12 via winget if needed). It starts in **PAPER mode**.
-            3. Open the **Vault** tab and add your Polymarket wallet private key + wallet address (API key/secret/passphrase optional).
+            3. Open the **Vault** tab and add your Polymarket private key (API key/secret/passphrase optional; your wallet address is detected automatically).
             4. See the README "Going live" section to trade real money.
 
             Not financial advice. Trading prediction markets can lose money. Past results do not guarantee future results.

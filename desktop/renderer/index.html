@@ -94,17 +94,16 @@
 <section id="v-vault" class="view">
   <div class="grid g-two">
   <div class="glass vault">
-    <div class="sh2"><span class="lbl">Credential vault <small class="muted">Polymarket wallet · CLOB key · secret · passphrase</small></span><span id="vBadge" class="pill">…</span></div>
+    <div class="sh2"><span class="lbl">Credential vault <small class="muted">wallet private key · API key · secret · passphrase</small></span><span id="vBadge" class="pill">…</span></div>
     <div class="vstat" id="vStat">Loading…</div>
     <div class="vrow"><button class="btn sm" id="vVerify">Verify current credentials</button></div>
     <p class="muted small">Your current credentials stay in place and keep trading. Values are never shown, logged or sent back to this screen.</p>
   </div>
   <div class="glass vault">
-    <div class="sh2"><span class="lbl">Add or replace credentials <small class="muted">wallet key + address required; API trio optional</small></span></div>
+    <div class="sh2"><span class="lbl">Add or replace credentials <small class="muted">private key required; API key / secret / passphrase optional</small></span></div>
     <label class="vfile"><input type="file" id="vFile" accept=".json,.txt,.env,.csv,text/plain,application/json"><span>Choose the file Polymarket gave you</span><small id="vFileName" class="muted">Any .txt / .json / .env - with or without labels, any order</small></label>
     <div class="vor muted small">or paste values (any box, labels optional) - what Tickwise detects is shown below before you save</div>
     <input class="vin" id="vPk" type="password" autocomplete="off" spellcheck="false" placeholder="Wallet private key (from Polymarket: Settings → Export private key)">
-    <input class="vin" id="vFunder" type="text" autocomplete="off" spellcheck="false" placeholder="Polymarket wallet address (0x…, shown on your Polymarket profile)">
     <input class="vin" id="vKey" type="password" autocomplete="off" spellcheck="false" placeholder="API key">
     <input class="vin" id="vSecret" type="password" autocomplete="off" spellcheck="false" placeholder="Secret">
     <input class="vin" id="vPass" type="password" autocomplete="off" spellcheck="false" placeholder="Passphrase (API key / secret / passphrase optional: derived from your wallet key if blank)">

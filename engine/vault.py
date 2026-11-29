@@ -137,7 +137,6 @@ def plausible(c):
     k, s, p = c.get('key', ''), c.get('secret', ''), c.get('passphrase', '')
     pk, fu = c.get('private_key', ''), c.get('funder', '')
     if pk and not re.fullmatch(r'(0x)?[0-9a-fA-F]{64}', pk): errs.append('wallet private key should be 64 hex characters (optionally starting 0x)')
-    if fu and not re.fullmatch(r'0x[0-9a-fA-F]{40}', fu): errs.append('wallet address should look like 0x followed by 40 hex characters')
     if not (k or s or p): return errs
     if not re.fullmatch(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', k): errs.append('API key should look like a UUID (xxxxxxxx-xxxx-...)')
     if len(s) < 16 or re.search(r'\s', s): errs.append('secret looks too short or has spaces')
@@ -157,6 +156,39 @@ def verify(c, key=None, secret=None, pp=None):
     except Exception as e:
         return False, type(e).__name__  # SDK messages can echo request data; keep only the type
 
+def detect_wallet(pk, hint=None):
+    """Find the Polymarket trading wallet (funder) and signature type for a private key - never asked from the user.
+    Candidates are derived from the signer address (deposit wallet / proxy / safe); an address found in a pasted file
+    is only used if it is one of them. Then: on-chain activity on Polymarket, then contract code on Polygon."""
+    import requests
+    from eth_account import Account
+    from polymarket._internal.environment import PRODUCTION_CONFIG as PC
+    from polymarket._internal import wallet as W
+    signer = Account.from_key(pk).address; cfg = PC.wallet_derivation
+    cands = []
+    for st, fn in ((3, W.derive_uups_deposit_wallet_address), (3, W.derive_beacon_deposit_wallet_address), (1, W.derive_proxy_wallet_address), (2, W.derive_safe_wallet_address)):
+        try: cands.append((st, fn(signer, cfg)))
+        except Exception: pass
+    if hint:
+        for st, a in cands:
+            if a.lower() == str(hint).lower(): return a, st, 'matched'
+        if str(hint).lower() == signer.lower(): return signer, 0, 'matched'
+    H = {'User-Agent': 'tickwise-vault/1.0', 'Accept': 'application/json'}
+    for st, a in cands:
+        for url in (f'https://data-api.polymarket.com/activity?user={a}&limit=1', f'https://data-api.polymarket.com/positions?user={a}&limit=1'):
+            try:
+                r = requests.get(url, headers=H, timeout=8)
+                if r.ok and isinstance(r.json(), list) and r.json(): return a, st, 'activity'
+            except Exception: pass
+    for rpc in ('https://polygon-rpc.com', 'https://polygon.drpc.org'):
+        for st, a in cands:
+            try:
+                r = requests.post(rpc, json={'jsonrpc': '2.0', 'id': 1, 'method': 'eth_getCode', 'params': [a, 'latest']}, timeout=8)
+                code = (r.json() or {}).get('result') or '0x'
+                if len(code) > 2: return a, st, 'onchain'
+            except Exception: pass
+    return cands[0][1], cands[0][0], 'default'
+
 def read_status():
     try: return json.load(open(STATUS))
     except Exception: return {}
@@ -167,7 +199,7 @@ def write_status(d):
 def status():
     c = live_creds.load(); st = read_status()
     k = c.get('API_KEY', '')
-    return dict(ok=True, file=bool(c.get('_file')), key=m4(k), wallet_key='set' if c.get('PRIVATE_KEY') else 'missing', wallet=live_creds.mask(c.get('FUNDER')), secret='set' if c.get('API_SECRET') else 'missing', passphrase='set' if c.get('API_PASSPHRASE') else 'missing',
+    return dict(ok=True, file=bool(c.get('_file')), key=m4(k), wallet_key='set' if c.get('PRIVATE_KEY') else 'missing', wallet=(live_creds.mask(c.get('FUNDER')) + ' (auto)') if c.get('FUNDER') else 'auto-detected on save', secret='set' if c.get('API_SECRET') else 'missing', passphrase='set' if c.get('API_PASSPHRASE') else 'missing',
                 mode='provided' if (k and c.get('API_SECRET') and c.get('API_PASSPHRASE')) else 'derived from wallet key',
                 verified_ok=st.get('verified_ok'), verified_at=st.get('verified_at'), saved_at=st.get('saved_at'), saved_key=st.get('saved_key'),
                 pending_restart=bool(st.get('saved_at') and st.get('saved_at', 0) > st.get('engine_start_seen', 0)),
@@ -183,22 +215,25 @@ def main():
         try: req = json.loads(sys.stdin.read() or '{}')
         except Exception: out(dict(ok=False, message='bad request'))
         got = parse_text(req.get('text', ''))
-        for f in ('private_key', 'funder', 'key', 'secret', 'passphrase'):
+        for f in ('private_key', 'key', 'secret', 'passphrase'):
             for k2, v2 in from_field(f, req.get(f)).items():
                 if v2: got[k2] = v2
         if got.get('private_key') and not got['private_key'].startswith('0x') and re.fullmatch(r'[0-9a-fA-F]{64}', got['private_key']): got['private_key'] = '0x' + got['private_key']
         if cmd == 'detect':
             names = {'private_key': 'wallet key', 'funder': 'wallet address', 'key': 'API key', 'secret': 'secret', 'passphrase': 'passphrase'}
-            mk = masked(got); errs = plausible(got)
-            parts = [f"{names[k]} {mk[k]}" for k in ('private_key', 'funder', 'key', 'secret', 'passphrase') if k in mk]
+            got.pop('funder', None); mk = masked(got); errs = plausible(got)
+            parts = [f"{names[k]} {mk[k]}" for k in ('private_key', 'key', 'secret', 'passphrase') if k in mk]
             out(dict(ok=bool(got) and not errs, detected=mk, message=('Detected: ' + ', '.join(parts)) if parts else 'Nothing recognised yet', problems=errs))
         c = live_creds.load()
-        if got.get('private_key'): c['PRIVATE_KEY'] = got['private_key']
-        if got.get('funder'): c['FUNDER'] = got['funder']
+        hint = got.pop('funder', None)  # never asked for; an address in a pasted file is only a hint
+        wallet_changed = False
+        if got.get('private_key') and (got['private_key'].lower().replace('0x', '') != (c.get('PRIVATE_KEY') or '').lower().replace('0x', '') or not c.get('FUNDER')):
+            try: fa, st, how_w = detect_wallet(got['private_key'], hint)
+            except Exception as e: out(dict(ok=False, message='Could not work out the Polymarket wallet for this private key (' + type(e).__name__ + '). Nothing was changed.'))
+            c['PRIVATE_KEY'] = got['private_key']; c['FUNDER'] = fa; c['SIGNATURE_TYPE'] = str(st); wallet_changed = True
         api_given = [f for f in ('key', 'secret', 'passphrase') if got.get(f)]
         missing = [f for f in ('key', 'secret', 'passphrase') if not got.get(f)] if api_given else []
         if not c.get('PRIVATE_KEY'): missing.insert(0, 'wallet private key')
-        if not c.get('FUNDER'): missing.insert(1 if 'wallet private key' in missing else 0, 'wallet address')
         if missing: out(dict(ok=False, message='Missing: ' + ', '.join(missing), found=[f for f in got]))
         errs = plausible(got)
         if errs: out(dict(ok=False, message='; '.join(errs)))
@@ -216,8 +251,7 @@ def main():
             bp = os.path.join(BACKUPS, f'poly_clob.{ts}.dpapi'); open(bp, 'wb').write(enc); restrict(bp)
         lines = old.decode('utf-8-sig').splitlines() if old else []
         want = {}
-        if got.get('private_key'): want['PRIVATE_KEY'] = got['private_key']
-        if got.get('funder'): want['FUNDER'] = got['funder']
+        if wallet_changed: want.update({'PRIVATE_KEY': c['PRIVATE_KEY'], 'FUNDER': c['FUNDER'], 'SIGNATURE_TYPE': c['SIGNATURE_TYPE']})
         if api_given: want.update({'API_KEY': got['key'], 'API_SECRET': got['secret'], 'API_PASSPHRASE': got['passphrase']})
         done = set(); new = []
         for ln in lines:

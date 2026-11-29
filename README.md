@@ -29,10 +29,10 @@ This repository is the version that is running live right now: the Python tradin
 Credentials are only entered in the app's **Vault** tab. Nothing is hardcoded.
 
 - **Wallet private key**: from Polymarket's *Settings → Export private key*.
-- **Wallet address**: the 0x… address on your Polymarket profile (the "funder"/proxy wallet).
+- You do **not** enter a wallet address: Tickwise derives it from your private key and finds your Polymarket trading wallet (deposit wallet / proxy / safe) and its signature type automatically.
 - **API key / secret / passphrase** (optional): leave them blank and Tickwise derives them from your wallet key.
 
-Paste or pick credentials with or without labels, in any order: the Vault recognises API keys, secrets, passphrases, wallet keys and addresses by shape and shows what it detected (masked) before you save. Builder keys from polymarket.com settings are not trading keys; if you only have those, add your wallet private key and Tickwise generates trading keys automatically. The Vault checks the credentials with Polymarket (read-only) before saving. It writes them to `live\poly_clob.txt` with locked-down permissions, keeps a DPAPI-encrypted copy, and never displays them again.
+Paste or pick credentials with or without labels, in any order: the Vault recognises API keys, secrets, passphrases, and wallet keys by shape (an address in a file is ignored unless it matches your wallet) and shows what it detected (masked) before you save. Builder keys from polymarket.com settings are not trading keys; if you only have those, add your wallet private key and Tickwise generates trading keys automatically. The Vault checks the credentials with Polymarket (read-only) before saving. It writes them to `live\poly_clob.txt` with locked-down permissions, keeps a DPAPI-encrypted copy, and never displays them again.
 
 ### Going live (real money)
 
@@ -82,7 +82,7 @@ These changes were needed to publish safely. The trading logic and thresholds ar
 
 - Personal credentials, wallet, ledgers, logs, heartbeat and calibration files were removed. `config.json` is replaced by `config.example.json`, which defaults to PAPER mode and keeps the live thresholds.
 - Hardcoded `C:\Users\…` paths in the scripts now use `$PSScriptRoot`.
-- The Vault tab also accepts the wallet private key and address, so a new user can set up entirely from the app. It also grants file access to the current Windows user.
+- The Vault tab also accepts the wallet private key (the trading wallet address is detected automatically), so a new user can set up entirely from the app. It also grants file access to the current Windows user.
 - The desktop app installs the bundled engine on first run (`setup.ps1`).
 
 ## License

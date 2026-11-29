@@ -44,5 +44,5 @@ Start-ScheduledTask -TaskName 'TickwiseVoice' -ErrorAction SilentlyContinue
 }
 Write-Host ""
 Write-Host "Done. Open Tickwise and press Start (paper mode, no real money)." -ForegroundColor Green
-Write-Host "To trade live: Vault tab -> add your Polymarket wallet key + address, then see README 'Going live'."
+Write-Host "To trade live: Vault tab -> add your Polymarket private key, then see README 'Going live'."
 if (-not $NoPause) { Read-Host 'Press Enter to close' }

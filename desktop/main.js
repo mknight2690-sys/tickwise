@@ -527,7 +527,7 @@ async function ensureEngine() {
   }
   const r = await dialog.showMessageBox({ type: 'info', buttons: ['Set up now', 'Later'], defaultId: 0, cancelId: 1, title: 'Tickwise setup',
     message: 'Set up the Tickwise trading engine?',
-    detail: `Tickwise installs its Python engine into ${dst} (needs Python 3.12; installed with winget if missing) and registers the "PolyPaperLive" background task.\n\nIt starts in PAPER mode (no real money). To trade live: Vault tab -> add your Polymarket wallet key and address, then follow the README to switch MODE to live.` });
+    detail: `Tickwise installs its Python engine into ${dst} (needs Python 3.12; installed with winget if missing) and registers the "PolyPaperLive" background task.\n\nIt starts in PAPER mode (no real money). To trade live: Vault tab -> add your Polymarket private key, then follow the README to switch MODE to live.` });
   if (r.response !== 0) return;
   const { spawn } = require('child_process');
   try { spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(dst, 'setup.ps1')], { cwd: dst, detached: true, stdio: 'ignore', windowsHide: false }).unref(); } catch (_) {}
