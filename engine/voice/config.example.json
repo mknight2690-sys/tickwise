@@ -1,0 +1,17 @@
+{
+  "port": 18896,
+  "voice": "en-US-AvaMultilingualNeural",
+  "rate": "-10%",
+  "pitch": "-3Hz",
+  "styles": {
+    "loss": {
+      "rate": "-14%",
+      "pitch": "-6Hz"
+    }
+  },
+  "announce": {
+    "fill": true,
+    "win": true,
+    "loss": true
+  }
+}

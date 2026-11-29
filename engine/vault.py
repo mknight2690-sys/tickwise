@@ -80,7 +80,33 @@ def parse_text(t):
         if not mm: continue
         f = which(mm.group(1))
         if f and f not in r and clean(mm.group(2)): r[f] = clean(mm.group(2))
+    # unlabeled values anywhere in the text: recognise by shape
+    for tok in re.findall(r'[A-Za-z0-9_\-]{32,}', t):
+        tok = clean(tok); f = shape(tok)
+        if f and f not in r: r[f] = tok
     return r
+
+def shape(v):
+    v = clean(v)
+    if re.fullmatch(r'0x[0-9a-fA-F]{40}', v): return 'funder'
+    if re.fullmatch(r'(0x)?[0-9a-fA-F]{64}', v): return 'private_key'
+    if re.fullmatch(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', v): return 'key'
+    return None
+
+def from_field(f, v):
+    """Forgiving read of one pasted field: a bare value, a 'Label: value' line, or a whole export file.
+    Returns a dict of every credential found in it."""
+    v = str(v or '').replace('\ufeff', '').strip()
+    if not v: return {}
+    found = parse_text(v)
+    one_line = '\n' not in v and not v.lstrip().startswith('{')
+    if one_line:
+        mm = re.match(r'^\s*["\']?([A-Za-z_ .-]{2,40}?)["\']?\s*(?:=|:|=>|\t)\s*(.+)$', v)
+        if mm and which(mm.group(1)): return {which(mm.group(1)): clean(mm.group(2))}
+        bare = clean(v); s = shape(bare)
+        if s in ('private_key', 'funder', 'key') and s != f and f in ('private_key', 'funder', 'key'): return {s: bare}  # pasted into the wrong box
+        return {f: bare}
+    return found
 
 def plausible(c):
     errs = []
@@ -133,13 +159,10 @@ def main():
         try: req = json.loads(sys.stdin.read() or '{}')
         except Exception: out(dict(ok=False, message='bad request'))
         got = parse_text(req.get('text', ''))
-        for f in ('private_key', 'funder'):
-            v = req.get(f)
-            if v and clean(v): got[f] = clean(str(v).split(':', 1)[-1] if re.match(r'^\s*[A-Za-z _-]{2,30}\s*[:=]', str(v)) else v)
-        for f in ('key', 'secret', 'passphrase'):
-            v = req.get(f)
-            if v and clean(v):
-                pv = parse_text(str(v)); got[f] = pv.get(f) or clean(str(v).split(':', 1)[-1] if re.match(r'^\s*[A-Za-z _-]{2,30}\s*[:=]', str(v)) else v)
+        for f in ('private_key', 'funder', 'key', 'secret', 'passphrase'):
+            for k2, v2 in from_field(f, req.get(f)).items():
+                if v2: got[k2] = v2
+        if got.get('private_key') and not got['private_key'].startswith('0x') and re.fullmatch(r'[0-9a-fA-F]{64}', got['private_key']): got['private_key'] = '0x' + got['private_key']
         c = live_creds.load()
         if got.get('private_key'): c['PRIVATE_KEY'] = got['private_key']
         if got.get('funder'): c['FUNDER'] = got['funder']
@@ -182,6 +205,12 @@ def main():
                    'API Key: 11111111-2222-3333-4444-555555555555\nSecret: "c2VjcmV0c2VjcmV0c2VjcmV0"\nPassphrase:  abcdefghijkl ',
                    'POLY_API_KEY=11111111-2222-3333-4444-555555555555\nexport POLY_API_SECRET=\'c2VjcmV0c2VjcmV0c2VjcmV0\'\nPOLY_API_PASSPHRASE=abcdefghijkl',
                    '{"creds":{"key":"11111111-2222-3333-4444-555555555555","secret":"c2VjcmV0c2VjcmV0c2VjcmV0","passphrase":"abcdefghijkl"}}']
-        out(dict(ok=all(len(parse_text(s)) == 3 and not plausible(parse_text(s)) for s in samples), n=[len(parse_text(s)) for s in samples]))
+        fpk = '0x' + '1' * 64; fad = '0x' + '2' * 40
+        extra = [from_field('private_key', 'Private Key: ' + fpk) == {'private_key': fpk},
+                 from_field('private_key', fpk[2:]) == {'private_key': fpk[2:]},
+                 from_field('funder', 'Wallet address = ' + fad) == {'funder': fad},
+                 from_field('key', fad) == {'funder': fad},
+                 len(from_field('key', 'PRIVATE_KEY=' + fpk + '\nFUNDER=' + fad + '\n' + samples[2])) == 5]
+        out(dict(ok=all(len(parse_text(s)) == 3 and not plausible(parse_text(s)) for s in samples) and all(extra), n=[len(parse_text(s)) for s in samples], extra=extra))
     out(dict(ok=False, message='unknown command'))
 if __name__ == '__main__': main()

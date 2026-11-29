@@ -26,3 +26,5 @@ node_modules/
 desktop/dist/
 desktop/engine/
 *.bak*
+engine/voice/data/
+voice/data/

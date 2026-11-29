@@ -1,7 +1,7 @@
 {
   "name": "tickwise",
   "productName": "Tickwise",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Tickwise - Polymarket 5-minute crypto Up/Down trader (desktop control panel + engine)",
   "main": "main.js",
   "author": "Tickwise",
@@ -44,7 +44,10 @@
           "*.py",
           "*.ps1",
           "requirements.txt",
-          "config.example.json"
+          "config.example.json",
+          "voice/*.py",
+          "voice/*.ps1",
+          "voice/config.example.json"
         ]
       }
     ],

@@ -15,7 +15,8 @@ This repository is the version that is running live right now: the Python tradin
 3. **Entry rule (live variant `v3_late_z`).** Only enters 15 to 80 seconds before close, when the conservative probability is at least 80%, the ask is 92¢ or less, and the net edge after fees is at least 3¢. It also skips a side when the opposite side is already priced at 80¢ or more (`FADE_OPP_ASK_MAX`).
 4. **Execution.** Orders are pre-signed and posted concurrently. On the live install, decision-to-post time logs at 0 to 0.5 ms.
 5. **Sizing.** Places minimum-size bets until the wallet passes `MIN_BET_BELOW_EQUITY` (default $102), then sizes as a fraction of equity.
-6. **Watchdog.** `watchdog.ps1` keeps the engine running, waits out VPN or geoblock outages, and never restarts inside the entry zone.
+6. **Voice.** `voice/tw_voice.py` (task `TickwiseVoice`, 127.0.0.1:18896) reads the live trades ledger and announces fills, wins and losses in the app and the web dashboard using free Microsoft neural voices (edge-tts).
+7. **Watchdog.** `watchdog.ps1` keeps the engine running, waits out VPN or geoblock outages, and never restarts inside the entry zone.
 
 ## Install (Windows 10/11)
 

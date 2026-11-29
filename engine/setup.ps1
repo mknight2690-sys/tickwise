@@ -30,6 +30,7 @@ if (-not (Test-Path "$d\venv\Scripts\python.exe")) { Write-Host "Creating venv..
 Write-Host "Installing dependencies (this can take a few minutes)..."
 & "$d\venv\Scripts\python.exe" -m pip install --upgrade pip --quiet
 & "$d\venv\Scripts\python.exe" -m pip install -r "$d\requirements.txt" --quiet
+& "$d\venv\Scripts\python.exe" -m pip install edge-tts --quiet
 if (-not (Test-Path "$d\config.json")) { Copy-Item "$d\config.example.json" "$d\config.json"; Write-Host "Wrote config.json (MODE=paper)." }
 New-Item -ItemType Directory -Force "$d\live" | Out-Null
 if (-not $NoTask) {
@@ -37,6 +38,9 @@ $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -
 $trg = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName 'PolyPaperLive' -Action $act -Trigger $trg -Settings $set -Description 'Tickwise trading engine watchdog' -Force | Out-Null
+$vact = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$d\voice\run_voice.ps1`""
+Register-ScheduledTask -TaskName 'TickwiseVoice' -Action $vact -Trigger $trg -Settings $set -Description 'Tickwise voice announcements (127.0.0.1:18896)' -Force | Out-Null
+Start-ScheduledTask -TaskName 'TickwiseVoice' -ErrorAction SilentlyContinue
 }
 Write-Host ""
 Write-Host "Done. Open Tickwise and press Start (paper mode, no real money)." -ForegroundColor Green

@@ -515,10 +515,11 @@ async function ensureEngine() {
   const dst = settings.traderDir;
   const fresh = !fs.existsSync(path.join(dst, 'engine.py'));
   const noVenv = !fs.existsSync(path.join(dst, 'venv', 'Scripts', 'python.exe'));
+  if (!fresh && !fs.existsSync(path.join(dst, 'voice'))) { try { fs.cpSync(path.join(src, 'voice'), path.join(dst, 'voice'), { recursive: true, force: false }); } catch (_) {} }
   if (!fresh && !noVenv) return;
   if (fresh) {
     fs.mkdirSync(dst, { recursive: true });
-    for (const f of fs.readdirSync(src)) { const d = path.join(dst, f); if (!fs.existsSync(d)) fs.copyFileSync(path.join(src, f), d); }
+    fs.cpSync(src, dst, { recursive: true, force: false, errorOnExist: false });
   }
   const r = await dialog.showMessageBox({ type: 'info', buttons: ['Set up now', 'Later'], defaultId: 0, cancelId: 1, title: 'Tickwise setup',
     message: 'Set up the Tickwise trading engine?',

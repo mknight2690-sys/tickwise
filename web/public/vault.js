@@ -34,7 +34,7 @@
     try { const r = await tw.vaultSave(p); if (r && r.ok) { clear(); render(r); } msg(r && r.message, r && r.ok); }
     catch (_) { msg('Save failed. Nothing changed.'); }
     finally { b.disabled = false; p.text = p.private_key = p.funder = p.key = p.secret = p.passphrase = ''; }
-  });
+  };
   document.querySelectorAll('#mainnav button[data-t="vault"]').forEach(b => b.addEventListener('click', refresh));
   refresh();
 })();

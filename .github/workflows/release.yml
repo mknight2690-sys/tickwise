@@ -23,7 +23,7 @@ jobs:
         run: |
           Copy-Item -Recurse engine $env:RUNNER_TEMP\engine_test
           & "$env:RUNNER_TEMP\engine_test\setup.ps1" -NoPause -NoTask
-          & "$env:RUNNER_TEMP\engine_test\venv\Scripts\python.exe" -m py_compile (Get-ChildItem "$env:RUNNER_TEMP\engine_test\*.py").FullName
+          & "$env:RUNNER_TEMP\engine_test\venv\Scripts\python.exe" -m py_compile (Get-ChildItem "$env:RUNNER_TEMP\engine_test\*.py").FullName "$env:RUNNER_TEMP\engine_test\voice\tw_voice.py"
           & "$env:RUNNER_TEMP\engine_test\venv\Scripts\python.exe" "$env:RUNNER_TEMP\engine_test\vault.py" selftest
 
       - uses: actions/setup-node@v4
@@ -35,6 +35,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force desktop\engine | Out-Null
           Copy-Item engine\*.py, engine\*.ps1, engine\requirements.txt, engine\config.example.json desktop\engine\
+          Copy-Item -Recurse engine\voice desktop\engine\voice
 
       - name: Build installer (electron-builder NSIS)
         working-directory: desktop
