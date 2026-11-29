@@ -11,5 +11,5 @@ contextBridge.exposeInMainWorld('tw', {
   status: inv('status'), log: inv('log'), wallet: inv('wallet'), busy: inv('busy'),
   start: inv('start'), stop: inv('stop'), restart: inv('restart'), task: inv('task'),
   setMode: inv('setMode'), setBankroll: inv('setBankroll'), setMaxPerWindow: inv('setMaxPerWindow'), setLogin: inv('setLogin'), openDir: inv('openDir'),
-  vaultStatus: inv('vaultStatus'), vaultVerify: inv('vaultVerify'), vaultSave: inv('vaultSave')
+  vaultStatus: inv('vaultStatus'), vaultVerify: inv('vaultVerify'), vaultSave: inv('vaultSave'), vaultDetect: inv('vaultDetect')
 });

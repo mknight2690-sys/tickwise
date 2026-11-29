@@ -448,6 +448,10 @@ function vaultRun(cmd, payload) {
 function setupVaultIpc() {
   ipcMain.handle('vaultStatus', () => vaultRun('status'));
   ipcMain.handle('vaultVerify', () => vaultRun('verify'));
+  ipcMain.handle('vaultDetect', (_e, p) => {
+    const s = v => (typeof v === 'string' ? v.slice(0, 20000) : '');
+    return vaultRun('detect', { text: s(p && p.text), private_key: s(p && p.private_key), funder: s(p && p.funder), key: s(p && p.key), secret: s(p && p.secret), passphrase: s(p && p.passphrase) });
+  });
   ipcMain.handle('vaultSave', (_e, p) => {
     const s = v => (typeof v === 'string' ? v.slice(0, 20000) : '');
     return vaultRun('save', { text: s(p && p.text), private_key: s(p && p.private_key), funder: s(p && p.funder), key: s(p && p.key), secret: s(p && p.secret), passphrase: s(p && p.passphrase) });

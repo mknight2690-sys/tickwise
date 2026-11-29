@@ -101,14 +101,15 @@
   </div>
   <div class="glass vault">
     <div class="sh2"><span class="lbl">Add or replace credentials <small class="muted">wallet key + address required; API trio optional</small></span></div>
-    <label class="vfile"><input type="file" id="vFile" accept=".json,.txt,.env,.csv,text/plain,application/json"><span>Choose the file Polymarket gave you</span><small id="vFileName" class="muted">JSON, .txt or .env - labels like "API Key:", apiKey=, quotes are all fine</small></label>
-    <div class="vor muted small">or paste each value</div>
+    <label class="vfile"><input type="file" id="vFile" accept=".json,.txt,.env,.csv,text/plain,application/json"><span>Choose the file Polymarket gave you</span><small id="vFileName" class="muted">Any .txt / .json / .env - with or without labels, any order</small></label>
+    <div class="vor muted small">or paste values (any box, labels optional) - what Tickwise detects is shown below before you save</div>
     <input class="vin" id="vPk" type="password" autocomplete="off" spellcheck="false" placeholder="Wallet private key (from Polymarket: Settings → Export private key)">
     <input class="vin" id="vFunder" type="text" autocomplete="off" spellcheck="false" placeholder="Polymarket wallet address (0x…, shown on your Polymarket profile)">
     <input class="vin" id="vKey" type="password" autocomplete="off" spellcheck="false" placeholder="API key">
     <input class="vin" id="vSecret" type="password" autocomplete="off" spellcheck="false" placeholder="Secret">
     <input class="vin" id="vPass" type="password" autocomplete="off" spellcheck="false" placeholder="Passphrase (API key / secret / passphrase optional: derived from your wallet key if blank)">
     <div class="vrow"><button class="btn go" id="vSave">Verify &amp; save</button><button class="btn ghost" id="vClear">Clear</button></div>
+    <div class="msg" id="vDetect"></div>
     <div class="msg" id="vMsg"></div>
     <p class="muted small">Saving first checks the new credentials with Polymarket (read-only). If they pass, the old file is backed up (encrypted), the new one is written with locked-down permissions, and the engine switches on its next restart outside the 15-80 s entry zone.</p>
   </div>

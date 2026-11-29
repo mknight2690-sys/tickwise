@@ -60,7 +60,7 @@ const SEC = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'R
   'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'", 'Cache-Control': 'no-store' };
 function send(res, code, body, type, extra) { res.writeHead(code, Object.assign({ 'Content-Type': type || 'application/json' }, SEC, extra || {})); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); }
 function body(req) { return new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e5) req.destroy(); }); req.on('end', () => { try { r(JSON.parse(b || '{}')); } catch (_) { r({}); } }); }); }
-const ALLOW = new Set(['vaultStatus', 'vaultVerify', 'vaultSave', 'windows', 'compare', 'prefs', 'setPrefs', 'status', 'log', 'wallet', 'busy', 'start', 'stop', 'restart', 'task', 'setMode', 'setBankroll', 'setMaxPerWindow']);
+const ALLOW = new Set(['vaultStatus', 'vaultVerify', 'vaultSave', 'vaultDetect', 'windows', 'compare', 'prefs', 'setPrefs', 'status', 'log', 'wallet', 'busy', 'start', 'stop', 'restart', 'task', 'setMode', 'setBankroll', 'setMaxPerWindow']);
 function serveFile(res, f) {
   const p = path.normalize(path.join(PUB, f)); if (!p.startsWith(PUB)) return send(res, 404, { error: 'not found' });
   fs.readFile(p, (e, d) => e ? send(res, 404, { error: 'not found' }) : send(res, 200, d, MIME[path.extname(p)] || 'application/octet-stream'));

@@ -54,9 +54,25 @@ def which(label):
     if n.endswith('key') and 'private' not in n: return 'key'
     return None
 def clean(v): return str(v).strip().strip(',;').strip().strip('"\'`').strip()
+UUID_RE = r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+def shape(v, ctx=None):
+    """Classify one unlabeled token. ctx = fields already found (labels/other tokens) to break the 64-hex tie."""
+    v = clean(v); ctx = ctx or {}
+    if re.fullmatch(UUID_RE, v): return 'key'
+    if re.fullmatch(r'0x[0-9a-fA-F]{64}', v): return 'private_key'
+    if re.fullmatch(r'0x[0-9a-fA-F]{40}', v): return 'funder'
+    if re.fullmatch(r'[0-9a-fA-F]{64}', v):  # bare 64 hex: passphrase next to API key/secret, else a wallet key
+        return 'passphrase' if ('key' in ctx or 'secret' in ctx or 'private_key' in ctx) else 'private_key'
+    if re.fullmatch(r'[A-Za-z0-9_\-+/]{38,86}={1,2}', v) or (len(v) == 44 and re.fullmatch(r'[A-Za-z0-9_\-+/]{43}=', v)): return 'secret'
+    if len(v) >= 24 and re.fullmatch(r'[A-Za-z0-9_\-]+', v) and not re.fullmatch(r'[0-9a-fA-F]+', v) and 'passphrase' not in ctx and ('key' in ctx or 'secret' in ctx): return 'passphrase'
+    return None
+
+LABEL_RE = r'^["\']?([A-Za-z_ .-]{2,40}?)["\']?\s*(?:=|:|=>|\t)\s*(.+)$'
 def parse_text(t):
+    """Forgiving: JSON (any nesting), KEY=VALUE / 'Label: value' lines, commas/semicolons, quotes, CRLF,
+    or bare unlabeled values in any order. Labels win; unlabeled values are recognised by shape."""
     r = {}
-    t = (t or '').replace('\ufeff', '').strip()
+    t = (t or '').replace('\ufeff', '').replace('\r', '\n').strip()
     if not t: return r
     try:  # JSON (any nesting)
         j = json.loads(t)
@@ -72,41 +88,49 @@ def parse_text(t):
         walk(j)
         if r: return r
     except Exception: pass
-    for line in t.splitlines():
-        line = line.strip().lstrip('-*•').strip()
-        if not line or line.startswith('#'): continue
-        line = re.sub(r'^(export|set)\s+', '', line, flags=re.I)
-        mm = re.match(r'^["\']?([A-Za-z_ .-]{2,40}?)["\']?\s*(?:=|:|=>|\t)\s*(.+)$', line)
-        if not mm: continue
-        f = which(mm.group(1))
-        if f and f not in r and clean(mm.group(2)): r[f] = clean(mm.group(2))
-    # unlabeled values anywhere in the text: recognise by shape
-    for tok in re.findall(r'[A-Za-z0-9_\-]{32,}', t):
-        tok = clean(tok); f = shape(tok)
-        if f and f not in r: r[f] = tok
+    unlabeled = []
+    for line in t.split('\n'):
+        for seg in re.split(r'[,;](?=\s*["\']?[A-Za-z_ .-]{2,40}["\']?\s*(?:=|:))|\s{2,}(?=[A-Za-z_ .-]{2,40}\s*[:=])', line):
+            seg = seg.strip().lstrip('-*•{[').rstrip('}],;').strip()
+            if not seg or seg.startswith('#'): continue
+            seg = re.sub(r'^(export|set)\s+', '', seg, flags=re.I)
+            mm = re.match(LABEL_RE, seg)
+            f = which(mm.group(1)) if mm else None
+            if not f: unlabeled.append(seg); continue
+            v = clean(mm.group(2))
+            if f not in r and v: r[f] = v
+    # unlabeled values: strong shapes first (UUID, 0x keys, base64), then the 64-hex tie-break with that context
+    taken = set(r.values())
+    toks = [clean(x) for seg in unlabeled for x in re.split(r'[\s,;"\'`]+', seg) if len(clean(x)) >= 24]
+    toks = [x for x in toks if x not in taken]
+    for strong in (True, False):
+        for tok in toks:
+            if tok in taken: continue
+            f = shape(tok, r)
+            if not f or f in r: continue
+            if strong and f not in ('key', 'private_key', 'funder', 'secret'): continue
+            if strong and f == 'private_key' and not tok.startswith('0x'): continue
+            r[f] = tok; taken.add(tok)
     return r
 
-def shape(v):
-    v = clean(v)
-    if re.fullmatch(r'0x[0-9a-fA-F]{40}', v): return 'funder'
-    if re.fullmatch(r'(0x)?[0-9a-fA-F]{64}', v): return 'private_key'
-    if re.fullmatch(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', v): return 'key'
-    return None
-
 def from_field(f, v):
-    """Forgiving read of one pasted field: a bare value, a 'Label: value' line, or a whole export file.
-    Returns a dict of every credential found in it."""
+    """Forgiving read of one pasted box: a bare value, a 'Label: value' line, several values, or a whole export file.
+    Returns every credential found in it (labels win, then shape, then the box it was pasted into)."""
     v = str(v or '').replace('\ufeff', '').strip()
     if not v: return {}
-    found = parse_text(v)
-    one_line = '\n' not in v and not v.lstrip().startswith('{')
-    if one_line:
-        mm = re.match(r'^\s*["\']?([A-Za-z_ .-]{2,40}?)["\']?\s*(?:=|:|=>|\t)\s*(.+)$', v)
-        if mm and which(mm.group(1)): return {which(mm.group(1)): clean(mm.group(2))}
-        bare = clean(v); s = shape(bare)
-        if s in ('private_key', 'funder', 'key') and s != f and f in ('private_key', 'funder', 'key'): return {s: bare}  # pasted into the wrong box
-        return {f: bare}
-    return found
+    bare = clean(v)
+    if bare and not re.search(r'[\s,;:=]', bare):  # one bare token: the box it was pasted into decides ties
+        if re.fullmatch(r'(0x)?[0-9a-fA-F]{64}', bare) and f in ('passphrase', 'private_key'):
+            return {f: bare if f == 'passphrase' or bare.startswith('0x') else '0x' + bare}
+        s = shape(bare, {'key': 1} if f == 'passphrase' else {})
+        return {s or f: bare}
+    return parse_text(v)
+
+def masked(got):
+    o = {}
+    for k, v in got.items():
+        o[k] = live_creds.mask(v) if k == 'funder' else m4(v)
+    return o
 
 def plausible(c):
     errs = []
@@ -155,7 +179,7 @@ def main():
     if cmd == 'verify':
         c = live_creds.load(); ok, how = verify(c); st = read_status(); st.update(verified_ok=ok, verified_at=time.time(), verified_how=how if ok else None); write_status(st)
         s = status(); s.update(ok=ok, message=('Current credentials verified OK (' + how + ')') if ok else 'CLOB rejected the current credentials'); out(s)
-    if cmd == 'save':
+    if cmd in ('save', 'detect'):
         try: req = json.loads(sys.stdin.read() or '{}')
         except Exception: out(dict(ok=False, message='bad request'))
         got = parse_text(req.get('text', ''))
@@ -163,6 +187,11 @@ def main():
             for k2, v2 in from_field(f, req.get(f)).items():
                 if v2: got[k2] = v2
         if got.get('private_key') and not got['private_key'].startswith('0x') and re.fullmatch(r'[0-9a-fA-F]{64}', got['private_key']): got['private_key'] = '0x' + got['private_key']
+        if cmd == 'detect':
+            names = {'private_key': 'wallet key', 'funder': 'wallet address', 'key': 'API key', 'secret': 'secret', 'passphrase': 'passphrase'}
+            mk = masked(got); errs = plausible(got)
+            parts = [f"{names[k]} {mk[k]}" for k in ('private_key', 'funder', 'key', 'secret', 'passphrase') if k in mk]
+            out(dict(ok=bool(got) and not errs, detected=mk, message=('Detected: ' + ', '.join(parts)) if parts else 'Nothing recognised yet', problems=errs))
         c = live_creds.load()
         if got.get('private_key'): c['PRIVATE_KEY'] = got['private_key']
         if got.get('funder'): c['FUNDER'] = got['funder']
@@ -174,7 +203,10 @@ def main():
         errs = plausible(got)
         if errs: out(dict(ok=False, message='; '.join(errs)))
         ok, how = verify(c, got.get('key'), got.get('secret'), got.get('passphrase'))
-        if not ok: out(dict(ok=False, message='CLOB rejected these credentials (' + how + '). Nothing was changed; current credentials stay in use.'))
+        if not ok:
+            if api_given:
+                out(dict(ok=False, message='Polymarket rejected this API key / secret / passphrase for your wallet. If they came from polymarket.com Settings (Builder / API keys), they are Builder keys, not trading keys. Leave the API boxes empty and add your wallet private key instead: Tickwise generates trading keys automatically. Nothing was changed.'))
+            out(dict(ok=False, message='Polymarket rejected this wallet key (' + how + '). Nothing was changed; current credentials stay in use.'))
         os.makedirs(BACKUPS, exist_ok=True); restrict(BACKUPS)
         ts = time.strftime('%Y%m%d_%H%M%S')
         old = open(CRED, 'rb').read() if os.path.exists(CRED) else b''
@@ -207,10 +239,11 @@ def main():
                    '{"creds":{"key":"11111111-2222-3333-4444-555555555555","secret":"c2VjcmV0c2VjcmV0c2VjcmV0","passphrase":"abcdefghijkl"}}']
         fpk = '0x' + '1' * 64; fad = '0x' + '2' * 40
         extra = [from_field('private_key', 'Private Key: ' + fpk) == {'private_key': fpk},
-                 from_field('private_key', fpk[2:]) == {'private_key': fpk[2:]},
+                 from_field('private_key', fpk[2:]) == {'private_key': fpk},
                  from_field('funder', 'Wallet address = ' + fad) == {'funder': fad},
                  from_field('key', fad) == {'funder': fad},
-                 len(from_field('key', 'PRIVATE_KEY=' + fpk + '\nFUNDER=' + fad + '\n' + samples[2])) == 5]
+                 len(from_field('key', 'PRIVATE_KEY=' + fpk + '\nFUNDER=' + fad + '\n' + samples[2])) == 5,
+                 sorted(parse_text('API Key: 11111111-2222-3333-4444-555555555555\r\n\r\nSecret: c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0cw==\r\n\r\nPassphrase: ' + 'a' * 64 + '\r\n')) == ['key', 'passphrase', 'secret']]
         out(dict(ok=all(len(parse_text(s)) == 3 and not plausible(parse_text(s)) for s in samples) and all(extra), n=[len(parse_text(s)) for s in samples], extra=extra))
     out(dict(ok=False, message='unknown command'))
 if __name__ == '__main__': main()

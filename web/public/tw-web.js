@@ -8,7 +8,7 @@
     return j.result === undefined ? null : j.result;
   }
   const tw = {};
-  ['windows', 'compare', 'openMarket', 'prefs', 'setPrefs', 'testNotify', 'status', 'log', 'wallet', 'busy', 'start', 'stop', 'restart', 'task', 'setMode', 'setBankroll', 'setMaxPerWindow', 'setLogin', 'openDir', 'vaultStatus', 'vaultVerify', 'vaultSave']
+  ['windows', 'compare', 'openMarket', 'prefs', 'setPrefs', 'testNotify', 'status', 'log', 'wallet', 'busy', 'start', 'stop', 'restart', 'task', 'setMode', 'setBankroll', 'setMaxPerWindow', 'setLogin', 'openDir', 'vaultStatus', 'vaultVerify', 'vaultSave', 'vaultDetect']
     .forEach(c => { tw[c] = (...a) => call(c, a); });
   const cbs = []; let since = 0;
   tw.onEvent = cb => cbs.push(cb);

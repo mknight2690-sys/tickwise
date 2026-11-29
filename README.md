@@ -32,7 +32,7 @@ Credentials are only entered in the app's **Vault** tab. Nothing is hardcoded.
 - **Wallet address**: the 0x… address on your Polymarket profile (the "funder"/proxy wallet).
 - **API key / secret / passphrase** (optional): leave them blank and Tickwise derives them from your wallet key.
 
-The Vault checks the credentials with Polymarket (read-only) before saving. It writes them to `live\poly_clob.txt` with locked-down permissions, keeps a DPAPI-encrypted copy, and never displays them again.
+Paste or pick credentials with or without labels, in any order: the Vault recognises API keys, secrets, passphrases, wallet keys and addresses by shape and shows what it detected (masked) before you save. Builder keys from polymarket.com settings are not trading keys; if you only have those, add your wallet private key and Tickwise generates trading keys automatically. The Vault checks the credentials with Polymarket (read-only) before saving. It writes them to `live\poly_clob.txt` with locked-down permissions, keeps a DPAPI-encrypted copy, and never displays them again.
 
 ### Going live (real money)
 
