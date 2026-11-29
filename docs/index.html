@@ -89,7 +89,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
 
 <header class="hero"><div class="wrap grid">
   <div>
-    <div class="pill"><b>v1.0.3</b> · free Windows download</div>
+    <div class="pill"><b>v1.0.4</b> · free Windows download</div>
     <h1>Polymarket's 5-minute crypto markets, <span>traded on autopilot.</span></h1>
     <p class="lead">Tickwise watches seven coins every five minutes. It waits until the last 15 to 80 seconds of each window and only buys when the odds are strongly in its favor. Orders go out in under a millisecond.</p>
     <div class="cta">
@@ -136,7 +136,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
     <div class="card"><div class="ico">📊</div><h3>Live dashboard</h3><p>Shows wallet balance, open bets, win rate and engine health, with a heartbeat every few seconds.</p></div>
     <div class="card"><div class="ico">🔐</div><h3>Vault tab</h3><p>You add your Polymarket private key inside the app (API key optional); your trading wallet is found automatically. They are checked with Polymarket, stored with locked-down permissions and never shown again.</p></div>
     <div class="card"><div class="ico">🧪</div><h3>Paper mode first</h3><p>It simulates every trade with no real money until you choose to go live.</p></div>
-    <div class="card"><div class="ico">🛡️</div><h3>Built-in guards</h3><p>It skips a side when the other side is already priced at 80¢ or more, uses minimum-size bets while the wallet is small, and refuses live mode unless you confirm it in writing.</p></div>
+    <div class="card"><div class="ico">🛡️</div><h3>Built-in guards</h3><p>It skips a side when the other side is already priced at 80¢ or more, sizes every bet at 10% of equity (never below the exchange minimum), and refuses live mode unless you confirm it in writing.</p></div>
     <div class="card"><div class="ico">🔁</div><h3>Self-healing watchdog</h3><p>It restarts the engine if it stops, waits out VPN or geoblock drops, and never restarts in the middle of an entry window.</p></div>
     <div class="card"><div class="ico">🔔</div><h3>Alerts and logs</h3><p>Desktop notifications for wins and problems, a full trade history, a paper-vs-live comparison and the engine log.</p></div>
   </div>
@@ -182,7 +182,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
   <details><summary>Do I need a Polymarket account?</summary><p>Yes. In live mode Tickwise trades from your own Polymarket wallet, which you add in the Vault tab. Paper mode works without one.</p></details>
   <details><summary>Where are my keys stored? Can anyone see them?</summary><p>Only on your PC, in the engine's <code>live</code> folder, with permissions locked to you, and with a Windows DPAPI-encrypted copy. The Vault tab never displays them after saving, and Tickwise only uses them on your PC to sign and authenticate your own Polymarket orders.</p></details>
   <details><summary>Will it work in my country?</summary><p>Polymarket blocks trading in some countries, including the US. Tickwise checks Polymarket's geoblock status and waits while you're blocked. It is your responsibility to follow Polymarket's terms and your local laws.</p></details>
-  <details><summary>How much money do I need?</summary><p>The exchange minimum is about $1 per order plus fees. Tickwise places minimum-size bets until your wallet passes $102 and then sizes bets as a fraction of your balance. Only use money you can afford to lose.</p></details>
+  <details><summary>How much money do I need?</summary><p>The exchange minimum is about $1 per order plus fees. Tickwise sizes every bet at 10% of your balance, never below that exchange minimum. Only use money you can afford to lose.</p></details>
   <details><summary>Does it run on Mac or Linux?</summary><p>The installer is Windows only. The Python engine is portable, but the watchdog and Vault encryption are built for Windows.</p></details>
   <details><summary>Why does Windows warn me about the installer?</summary><p>The installer isn't code-signed yet, so SmartScreen shows a warning. You can check the source and see the build log in the GitHub Actions workflow that produces the exe.</p></details>
 </div></section>
