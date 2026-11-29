@@ -353,6 +353,17 @@ def live_stake_frac():
         except Exception: pass
     return 0.0 if mode == "min" else STAKE_FRAC
 
+LONGSHOT_PX = [0.0]   # config LONGSHOT_MIN_PX (Dad t1005u): live entry ask below this -> minimum-size order (never a skip). 0 = off
+NEAR_STRIKE_BP = [0.0]  # config NEAR_STRIKE_MIN_BP (Dad t1005u): |spot - window ref| within this many bp -> minimum-size order. 0 = off
+def live_entry_frac(ask, near_bp):
+    """Stake fraction for one live entry. Only ever REDUCES stake (0 -> exchange minimum); never blocks a trade.
+    Uses values already in hand (top ask, cached window ref, last spot mid) - no I/O."""
+    f = live_stake_frac()
+    if f <= 0: return 0.0, None
+    if LONGSHOT_PX[0] > 0 and ask is not None and ask < LONGSHOT_PX[0] - 1e-9: return 0.0, "longshot"
+    if NEAR_STRIKE_BP[0] > 0 and near_bp is not None and near_bp < NEAR_STRIKE_BP[0]: return 0.0, "near_strike"
+    return f, None
+
 # ------------------------------------------------------------------ ledgers (same format for paper and live)
 class Ledger:
     def __init__(s, name, variant, executor, mode="paper", bankroll=BANKROLL, base=None, halt_frac=None):
@@ -591,7 +602,7 @@ def apply_results(batch, results):
         pos = dict(base, type="open", shares=sh, cost=round(cost, 5), fee=round(fee, 5), avg=round(cost / sh, 5), levels=res["levels"], end=ctx["end"],
                    pid=f"{ctx['cid'][:10]}-{side}", order_id=res.get("order_id"))
         led.st["open"].append(pos); led.emit(pos); led.save()
-        log(f"{led.mode.upper()} FILL {led.name} {ctx['asset']} {side} {sh}@{cost/sh:.3f} fee {fee:.4f} edge {edge:+.3f} tau {ctx['tau']:.0f}" + (f" post_ms={res.get('post_ms')}" if res.get("post_ms") is not None else "") + (f" sizing={_SIZING[0]}" if led.mode == "live" else ""))
+        log(f"{led.mode.upper()} FILL {led.name} {ctx['asset']} {side} {sh}@{cost/sh:.3f} fee {fee:.4f} edge {edge:+.3f} tau {ctx['tau']:.0f}" + (f" post_ms={res.get('post_ms')}" if res.get("post_ms") is not None else "") + (f" sizing={_SIZING[0]}" if led.mode == "live" else "") + (f" resize={ctx.get('resize')}->min near_bp={ctx.get('near_bp') if ctx.get('near_bp') is None else round(ctx.get('near_bp'), 2)}" if led.mode == "live" and ctx.get("resize") else ""))
 
 _HOLD_LOG = 0.0
 def decide_and_fill(batch):
@@ -602,7 +613,7 @@ def decide_and_fill(batch):
     for g in groups.values():
         intents = [dict(token=b[1]["tok"][b[2]], shares=b[5], limit=b[6], rate=b[1]["rate"], tick=b[1]["tick"], neg_risk=False, cid=b[1]["cid"],
                         edge=b[3], p_side=b[4], cash=b[0].st["cash"], equity=b[0].equity(), end=b[1]["end"], tau=b[1]["tau"],
-                        signal_ts=b[1].get("signal_ts") or now(), stake_frac=(live_stake_frac() if b[0].mode == "live" else STAKE_FRAC), max_min_frac=MAX_MIN_FRAC, side=b[2], min_px=(MIN_ENTRY_PX[0] if b[0].mode == "live" else 0.0)) for b in g]
+                        signal_ts=b[1].get("signal_ts") or now(), stake_frac=((b[1]["stake_frac"] if "stake_frac" in b[1] else live_stake_frac()) if b[0].mode == "live" else STAKE_FRAC), max_min_frac=MAX_MIN_FRAC, side=b[2], min_px=(MIN_ENTRY_PX[0] if b[0].mode == "live" else 0.0)) for b in g]
         ex = g[0][0].executor
         if getattr(ex, "mode", "") == "live" and hasattr(ex, "hold_entries") and ex.hold_entries():
             global _HOLD_LOG
@@ -648,6 +659,10 @@ def evaluate():
                     c["snaps"][lab] = dict(tau=round(tau, 1), p_c=round(p["c"], 4), p_lo=round(p["lo"], 4), p_hi=round(p["hi"], 4), mid_up=round(midu, 4), spot=SPOT.mid(a))
             if "ref" not in c:
                 w = SPOT.window(a, m["ws"] - 60, m["ws"]); c["ref"] = dict(twap=(sum(w) / len(w) if w else None), spot=SPOT.at(a, m["ws"]))
+        try:
+            _rf = ((CAL.get(m["cid"]) or {}).get("ref") or {}).get("twap"); _sm = SPOT.mid(a)
+            near_bp = abs(_sm / _rf - 1.0) * 1e4 if (_rf and _sm) else None
+        except Exception: near_bp = None
         for led in LEDG.values():
             if m["cid"] in led.st["taken"]: continue
             if led.halted(): continue
@@ -662,7 +677,7 @@ def evaluate():
                         cash_sz = min(float(cash_sz), w)
                         open_cost = sum(float(o.get("cost") or 0) + float(o.get("fee") or 0) for o in (led.st.get("open") or []))
                         eq_sz = min(float(eq_sz), w + open_cost)
-                    q = fm.live_quote(asks, 0.99, 0.10, m["fee"], m["tick"], cash_sz, eq_sz, live_stake_frac(), MAX_MIN_FRAC, min_edge=-1)
+                    q = fm.live_quote(asks, 0.99, 0.10, m["fee"], m["tick"], cash_sz, eq_sz, live_entry_frac(asks[0][0], near_bp)[0], MAX_MIN_FRAC, min_edge=-1)
                     if q: led.executor.refresh_template(tok, q[0], q[1], m["tick"])
             r = VARIANTS[led.variant]["fn"](ctx)
             if not r: continue
@@ -690,7 +705,9 @@ def evaluate():
                     cash_sz = min(float(cash_sz), w)
                     open_cost = sum(float(o.get("cost") or 0) + float(o.get("fee") or 0) for o in (led.st.get("open") or []))
                     eq_sz = min(float(eq_sz), w + open_cost)
-                q = fm.live_quote(b[side]["asks"], pside, edge, m["fee"], m["tick"], cash_sz, eq_sz, live_stake_frac(), MAX_MIN_FRAC)
+                _sf, _rz = live_entry_frac(ask, near_bp)
+                ctx_s["stake_frac"] = _sf; ctx_s["resize"] = _rz; ctx_s["near_bp"] = near_bp
+                q = fm.live_quote(b[side]["asks"], pside, edge, m["fee"], m["tick"], cash_sz, eq_sz, _sf, MAX_MIN_FRAC)
                 if not q: continue
                 shares, limit, ask = q
             else:
@@ -861,7 +878,7 @@ def heartbeat(nev, nloop, live_exec=None, wallet=None, state="running"):
     if live_exec is not None:
         st = live_exec.latency_stats()
         if st: hb["post_ms"] = st
-    hb["sizing"] = _SIZING[0]; hb["min_bet_below"] = (CFG or {}).get("MIN_BET_BELOW_EQUITY"); hb["min_entry_price"] = MIN_ENTRY_PX[0]; hb["fade_opp_ask_max"] = FADE_OPP_ASK[0]
+    hb["sizing"] = _SIZING[0]; hb["min_bet_below"] = (CFG or {}).get("MIN_BET_BELOW_EQUITY"); hb["min_entry_price"] = MIN_ENTRY_PX[0]; hb["fade_opp_ask_max"] = FADE_OPP_ASK[0]; hb["longshot_min_px"] = LONGSHOT_PX[0]; hb["near_strike_min_bp"] = NEAR_STRIKE_BP[0]
     if wallet is not None:
         try:
             hb["wallet_pusd"] = float(wallet)
@@ -932,6 +949,9 @@ def main():
     cfg = load_cfg(); CFG = cfg
     MIN_ENTRY_PX[0] = float(cfg.get("MIN_ENTRY_PRICE") or 0)
     FADE_OPP_ASK[0] = float(cfg.get("FADE_OPP_ASK_MAX") or 0)
+    LONGSHOT_PX[0] = float(cfg.get("LONGSHOT_MIN_PX") or 0)
+    NEAR_STRIKE_BP[0] = float(cfg.get("NEAR_STRIKE_MIN_BP") or 0)
+    log(f"CONFIG loaded: LONGSHOT_MIN_PX={LONGSHOT_PX[0]:.2f} NEAR_STRIKE_MIN_BP={NEAR_STRIKE_BP[0]:.2f} (reduce-to-minimum only, never skip)")
     log(f"CONFIG loaded: FADE_OPP_ASK_MAX={FADE_OPP_ASK[0]:.2f}")
     log(f"CONFIG loaded: MIN_BET_BELOW_EQUITY={cfg.get('MIN_BET_BELOW_EQUITY')} MIN_ENTRY_PRICE={MIN_ENTRY_PX[0]:.2f} TRADE_UNTIL_MIN_ORDER={cfg.get('TRADE_UNTIL_MIN_ORDER')} CASH_HALT={cfg.get('CASH_HALT')} HALT_FRAC={cfg.get('HALT_FRAC')} executor=concurrent-post+deferred-ghost presign=tau<=100")
     PAPER_EXEC = executors.PaperExecutor(books, LAT_RANGE)
