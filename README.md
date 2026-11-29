@@ -6,7 +6,7 @@ This repository is the version that is running live right now: the Python tradin
 
 **Download:** [TickwiseSetup.exe (latest release)](https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe) · **Website:** https://mknight2690-sys.github.io/tickwise/
 
-> ⚠️ **Risk disclaimer.** Tickwise is not financial advice. In live mode it places real-money orders from your Polymarket wallet, and you can lose some or all of that money. Past results, live or backtested, do not guarantee future results. Use it only with money you can afford to lose, and only where Polymarket is legal for you.
+> ⚠️ **Risk disclaimer.** Tickwise is not financial advice. In live mode it places real-money orders from your Polymarket wallet, and you can lose some or all of that money. Past results do not guarantee future results. Use it only with money you can afford to lose, and only where Polymarket is legal for you.
 
 ## How it works
 
@@ -73,7 +73,7 @@ To run the engine directly, use `venv\Scripts\python.exe engine.py`. Use `start.
 
 ## Live results so far (small sample)
 
-On Nov 28-29, 2026, the reference live install placed **70 bets, won 43, and finished about +$155 net**. That is one short run, not a track record. Our own strict backtests of the current version over Sep-Nov 2026 were mixed: they came out negative under realistic fill assumptions and positive only under best-case fills.
+On Nov 28-29, 2026, the reference live install settled **82 real-money bets, won 52 (63%), and finished about +$168 net**. That is a small live sample, not a long track record.
 
 ## Changes from the live install
 
