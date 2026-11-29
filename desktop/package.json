@@ -61,17 +61,19 @@
       "signAndEditExecutable": false
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": false,
+      "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
-      "createDesktopShortcut": true,
+      "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
       "shortcutName": "Tickwise",
-      "runAfterFinish": false,
+      "runAfterFinish": true,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "artifactName": "Tickwise-Setup.exe"
+      "artifactName": "TickwiseSetup.exe",
+      "uninstallDisplayName": "Tickwise",
+      "menuCategory": false
     },
     "publish": null
   }

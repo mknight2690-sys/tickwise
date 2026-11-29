@@ -44,19 +44,19 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Tickwise-Setup
-          path: desktop/dist/Tickwise-Setup.exe
+          name: TickwiseSetup
+          path: desktop/dist/TickwiseSetup.exe
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           name: Tickwise ${{ github.ref_name }}
-          files: desktop/dist/Tickwise-Setup.exe
+          files: desktop/dist/TickwiseSetup.exe
           body: |
             **Tickwise ${{ github.ref_name }}** - Windows installer for the Tickwise desktop app + trading engine.
 
-            1. Download `Tickwise-Setup.exe` and run it (Windows may show a SmartScreen warning because the installer is unsigned: More info -> Run anyway).
+            1. Download `TickwiseSetup.exe` and run it (Windows may show a SmartScreen warning because the installer is unsigned: More info -> Run anyway).
             2. Tickwise asks to set up its engine (installs Python 3.12 via winget if needed). It starts in **PAPER mode**.
             3. Open the **Vault** tab and add your Polymarket wallet private key + wallet address (API key/secret/passphrase optional).
             4. See the README "Going live" section to trade real money.

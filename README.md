@@ -4,7 +4,7 @@
 
 This repository is the version that is running live right now: the Python trading engine, the Tickwise desktop app (Electron), and the optional Tickwise Web dashboard. Personal credentials, ledgers and logs are **not** included.
 
-**Download:** [Tickwise-Setup.exe (latest release)](https://github.com/mknight2690-sys/tickwise/releases/latest/download/Tickwise-Setup.exe) · **Website:** https://mknight2690-sys.github.io/tickwise/
+**Download:** [TickwiseSetup.exe (latest release)](https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe) · **Website:** https://mknight2690-sys.github.io/tickwise/
 
 > ⚠️ **Risk disclaimer.** Tickwise is not financial advice. In live mode it places real-money orders from your Polymarket wallet, and you can lose some or all of that money. Past results, live or backtested, do not guarantee future results. Use it only with money you can afford to lose, and only where Polymarket is legal for you.
 
@@ -19,7 +19,7 @@ This repository is the version that is running live right now: the Python tradin
 
 ## Install (Windows 10/11)
 
-1. Download and run **Tickwise-Setup.exe**. The installer is unsigned, so Windows SmartScreen may warn you: choose *More info → Run anyway*.
+1. Download and run **TickwiseSetup.exe**, a standard Windows installer. You can pick the install folder, and it adds Start Menu and desktop shortcuts and an uninstaller (Settings → Apps → Tickwise). The installer is unsigned, so Windows SmartScreen may warn you: choose *More info → Run anyway*.
 2. On first launch, Tickwise offers to **set up the engine**. It copies the engine to `%USERPROFILE%\PolyPaperLive`, installs Python 3.12 with winget if it is missing, creates a virtual environment, installs the requirements, writes `config.json` in **PAPER mode**, and registers the `PolyPaperLive` logon task.
 3. Press **Start** in the app. Paper mode simulates trades with no real money.
 
@@ -69,7 +69,7 @@ To run the engine directly, use `venv\Scripts\python.exe engine.py`. Use `start.
 | `desktop/` | Tickwise desktop app (Electron): dashboard, trades, paper vs live, engine log, **Vault**, settings |
 | `web/` | Optional Tickwise Web server (Node) that serves the same UI on your LAN behind a passcode. Copy `web_config.example.json` to `web_config.json` |
 | `docs/` | GitHub Pages site |
-| `.github/workflows/release.yml` | Builds `Tickwise-Setup.exe` on Windows and attaches it to each `v*` release |
+| `.github/workflows/release.yml` | Builds `TickwiseSetup.exe` on Windows and attaches it to each `v*` release |
 
 ## Live results so far (small sample)
 
