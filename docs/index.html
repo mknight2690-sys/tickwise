@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tickwise: automated trader for Polymarket 5-minute crypto markets</title>
-<meta name="description" content="Tickwise trades Polymarket's 5-minute crypto Up/Down markets on autopilot: 7 coins, late-window entries, sub-millisecond order posting. Free download for Windows 11.">
+<meta name="description" content="Tickwise trades Polymarket's 5-minute crypto Up/Down markets on autopilot: 7 coins, late-window entries, sub-millisecond order posting. Free download for Windows 11 and macOS.">
 <link rel="icon" href="icon.png">
 <meta property="og:title" content="Tickwise: Polymarket 5-minute crypto trader">
-<meta property="og:description" content="Seven coins, late-window entries, sub-millisecond order posting. Free download for Windows 11.">
+<meta property="og:description" content="Seven coins, late-window entries, sub-millisecond order posting. Free download for Windows 11 and macOS.">
 <meta property="og:image" content="icon.png">
 <style>
 :root{--bg:#0b0f17;--bg2:#101726;--card:#131c2e;--line:#22304a;--txt:#e7ecf5;--mut:#93a1b8;--acc:#33d69f;--acc2:#4aa8ff;--warn:#ffb547;--bad:#ff6b6b}
@@ -82,6 +82,8 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
 .w11{margin-top:12px;display:inline-block;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,196,0,.45);background:rgba(255,196,0,.09);color:#ffd866;font-size:.92rem}.w11 b{color:#ffe08a}
 .sizing{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}@media(max-width:760px){.sizing{grid-template-columns:1fr}}
 .sz{padding:18px;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:rgba(255,255,255,.02)}.sz b.big{display:block;font-size:1.6rem;color:var(--acc);margin-bottom:4px}.sz h3{margin:0 0 6px;font-size:1rem}
+.macnote{margin:8px 0 0;max-width:560px}
+.btn.mac{background:#e9eef6;color:#0b0f17}
 </style>
 </head>
 <body>
@@ -92,14 +94,16 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
 
 <header class="hero"><div class="wrap grid">
   <div>
-    <div class="pill"><b>v1.0.7</b> · free download for Windows 11</div>
+    <div class="pill"><b>v1.0.7</b> · free download for Windows 11 and macOS</div>
     <h1>Polymarket's 5-minute crypto markets, <span>traded on autopilot.</span></h1>
     <p class="lead">Tickwise watches seven coins every five minutes. It waits until the last 15 to 80 seconds of each window and only buys when the odds are strongly in its favor. Orders go out in under a millisecond.</p>
     <div class="cta">
       <a class="btn primary" id="dl-hero" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download for Windows 11</a>
+      <a class="btn primary mac" id="dl-hero-mac" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/Tickwise.dmg" download="Tickwise.dmg">⬇ Download for Mac</a>
       <a class="btn ghost" href="https://github.com/mknight2690-sys/tickwise">View source on GitHub</a>
     </div>
-    <div class="w11" role="note"><b>Windows 11 only.</b> Tickwise currently does not run on Windows 10. Mac and Linux are not supported.</div>
+    <div class="w11" role="note"><b>Windows 11 and macOS</b> (Windows 10 not supported). macOS 11 or later, Apple Silicon and Intel.</div>
+    <p class="small macnote"><b>Mac first launch:</b> the app is not notarized by Apple, so the first time, <b>right-click Tickwise in Applications → Open → Open</b>. On macOS 15 or later, open it once, then go to <b>System Settings → Privacy &amp; Security → Open Anyway</b>.</p>
     <p class="small" style="margin:10px 0 0"><b>Bet sizing:</b> minimum-size bets until your wallet reaches $200, then 5% of the wallet per bet; long shots under 30¢ are skipped. <a href="#sizing">How bet sizing works →</a></p>
     <div class="keysbox" id="quick-keys">
       <h3>🔐 Set up your keys (after installing)</h3>
@@ -172,9 +176,9 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
 
 <section id="setup" class="alt"><div class="wrap">
   <h2>Up and running in minutes</h2>
-  <p class="sub"><b>Windows 11 only</b> (Windows 10 is not supported). Tickwise installs the Python it needs for you.</p>
+  <p class="sub"><b>Windows 11 or macOS 11+</b> (Windows 10 is not supported). Tickwise installs the Python it needs for you.</p>
   <div class="steps">
-    <div class="step"><h3>Download &amp; install</h3><p>Run <code>TickwiseSetup.exe</code>. It adds Start Menu and desktop shortcuts and an uninstaller. If SmartScreen warns you about an unsigned app, choose <i>More info → Run anyway</i>.</p></div>
+    <div class="step"><h3>Download &amp; install</h3><p><b>Windows:</b> run <code>TickwiseSetup.exe</code> (Start Menu and desktop shortcuts, uninstaller). If SmartScreen warns you, choose <i>More info → Run anyway</i>. <b>Mac:</b> open <code>Tickwise.dmg</code>, drag Tickwise to Applications, then right-click it → <i>Open</i> the first time (macOS 15+: <i>System Settings → Privacy &amp; Security → Open Anyway</i>).</p></div>
     <div class="step"><h3>Set up the engine</h3><p>On first launch, click <b>Set up now</b>. Tickwise installs its engine and starts in paper mode.</p></div>
     <div class="step"><h3>Open the Vault tab</h3><p>In the <b>Vault</b> tab, load a text file with your private key, API key, secret and passphrase, or paste each into its own field, then click <b>Verify &amp; save</b>. <a href="#keys">Details</a>.</p></div>
     <div class="step"><h3>Watch, then go live</h3><p>Press <b>Start</b> and watch paper trades. When you're ready, follow the <a href="https://github.com/mknight2690-sys/tickwise#going-live-real-money">Going live</a> steps.</p></div>
@@ -188,8 +192,9 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
     <div class="opt"><h3>Option A: load a file</h3><p>Put your private key, API key, secret and passphrase in a text file on your computer. Labels are optional (for example <code>PRIVATE_KEY=…</code>) and any order works. In the Vault tab click <b>Choose the file Polymarket gave you</b>, pick the file, check the masked preview, then click <b>Verify &amp; save</b>.</p></div>
     <div class="opt"><h3>Option B: copy-paste</h3><p>Copy each credential and paste it into its own field: <b>Wallet private key</b>, <b>API key</b>, <b>Secret</b>, <b>Passphrase</b>. Then click <b>Verify &amp; save</b>. (API key, secret and passphrase are optional; Tickwise can derive them from the private key.)</p></div>
   </div>
-  <p style="margin:0 0 14px"><a class="btn primary sm" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download for Windows 11</a></p>
-  <div class="w11" style="margin:0 0 16px" role="note"><b>Windows 11 only.</b> Tickwise currently does not run on Windows 10. Mac and Linux are not supported.</div>
+  <p style="margin:0 0 14px"><a class="btn primary sm" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download for Windows 11</a> <a class="btn primary sm mac" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/Tickwise.dmg" download="Tickwise.dmg">⬇ Download for Mac</a></p>
+  <div class="w11" style="margin:0 0 8px" role="note"><b>Windows 11 and macOS</b> (Windows 10 not supported). macOS 11 or later, Apple Silicon and Intel.</div>
+  <p class="small macnote" style="margin:0 0 16px"><b>Mac first launch:</b> the app is not notarized by Apple, so the first time, <b>right-click Tickwise in Applications → Open → Open</b>. On macOS 15 or later, open it once, then go to <b>System Settings → Privacy &amp; Security → Open Anyway</b>.</p>
   <img class="shot" src="vault.png" alt="Tickwise Vault tab with the four credential fields empty">
   <p class="small" style="margin-top:12px">Verify &amp; save checks the credentials with Polymarket first (read-only). Only if they pass are they stored, with locked-down file permissions and an encrypted backup of the old ones. Values are never shown again. <b>Verify current credentials</b> re-checks what's saved at any time. Builder keys are not trading keys and will be rejected with a clear message.</p>
 </div></section>
@@ -201,16 +206,18 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
   <details><summary>Where are my keys stored? Can anyone see them?</summary><p>Only on your PC, in the engine's <code>live</code> folder, with permissions locked to you, and with a Windows DPAPI-encrypted copy. The Vault tab never displays them after saving, and Tickwise only uses them on your PC to sign and authenticate your own Polymarket orders.</p></details>
   <details><summary>Will it work in my country?</summary><p>Polymarket blocks trading in some countries, including the US. Tickwise checks Polymarket's geoblock status and waits while you're blocked. It is your responsibility to follow Polymarket's terms and your local laws.</p></details>
   <details><summary>How much money do I need?</summary><p>The exchange minimum is about $1 per order plus fees. Tickwise places minimum-size bets until your wallet reaches $200, then bets 5% of the wallet each time. Long shots under 30¢ are skipped. All of it is adjustable in config.json. Only use money you can afford to lose.</p></details>
-  <details open><summary>Which Windows versions are supported?</summary><p><b>Windows 11 only.</b> Tickwise currently does not work on Windows 10. You need a 64-bit Windows 11 PC.</p></details>
-  <details><summary>Does it run on Mac or Linux?</summary><p>No. The installer is for Windows 11 only. The Python engine is portable, but the watchdog and Vault encryption are built for Windows.</p></details>
+  <details open><summary>Which computers are supported?</summary><p><b>Windows 11</b> (64-bit) and <b>macOS 11 or later</b> (Apple Silicon and Intel). Tickwise does not work on Windows 10.</p></details>
+  <details><summary>Does it run on Mac or Linux?</summary><p>Mac: yes, download <code>Tickwise.dmg</code>. On a Mac the engine runs as a background launchd agent while you are logged in and keeps the Mac awake while it trades; credentials backups are encrypted with a key in your macOS Keychain. Linux: no installer. The Python engine is portable, but the watchdog and Vault encryption are built for Windows.</p></details>
+  <details><summary>Why does my Mac say it can’t verify the app?</summary><p>Tickwise for Mac is not signed with an Apple Developer ID or notarized, so Gatekeeper blocks the first launch. Right-click Tickwise in Applications and choose <b>Open</b>, then <b>Open</b> again. On macOS 15 (Sequoia) or later: try to open it once, then go to <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>. You only need to do this once.</p></details>
   <details><summary>Why does Windows warn me about the installer?</summary><p>The installer isn't code-signed yet, so SmartScreen shows a warning. You can check the source and see the build log in the GitHub Actions workflow that produces the exe.</p></details>
 </div></section>
 
 <section class="dl"><div class="wrap">
   <h2>Ready to see it trade?</h2>
   <p class="sub" style="margin:0 auto 26px">Install it, watch it in paper mode, and decide for yourself.</p>
-  <a class="btn primary" id="dl-bottom" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download Tickwise for Windows 11</a>
-  <div><div class="w11" role="note"><b>Windows 11 only.</b> Tickwise currently does not run on Windows 10. Mac and Linux are not supported.</div></div>
+  <a class="btn primary" id="dl-bottom" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download Tickwise for Windows 11</a> <a class="btn primary mac" id="dl-bottom-mac" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/Tickwise.dmg" download="Tickwise.dmg">⬇ Download for Mac</a>
+  <div><div class="w11" role="note"><b>Windows 11 and macOS</b> (Windows 10 not supported). macOS 11 or later, Apple Silicon and Intel.</div></div>
+  <p class="small macnote" style="margin:8px auto 0"><b>Mac first launch:</b> the app is not notarized by Apple, so the first time, <b>right-click Tickwise in Applications → Open → Open</b>. On macOS 15 or later, open it once, then go to <b>System Settings → Privacy &amp; Security → Open Anyway</b>.</p>
   <p class="small" style="margin-top:12px"><a href="https://github.com/mknight2690-sys/tickwise/releases/latest">Release notes</a> · <a href="https://github.com/mknight2690-sys/tickwise">Source code</a></p>
 </div></section>
 

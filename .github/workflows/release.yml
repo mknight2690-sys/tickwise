@@ -55,9 +55,11 @@ jobs:
           name: Tickwise ${{ github.ref_name }}
           files: desktop/dist/TickwiseSetup.exe
           body: |
-            **Tickwise ${{ github.ref_name }}** - Windows installer for the Tickwise desktop app + trading engine.
+            **Tickwise ${{ github.ref_name }}** - Tickwise desktop app + trading engine for Windows 11 and macOS.
 
-            > **Windows 11 only.** Tickwise currently does not run on Windows 10. Mac and Linux are not supported.
+            > **Windows 11 and macOS** (Windows 10 not supported). Windows: `TickwiseSetup.exe`. Mac (macOS 11+, Apple Silicon and Intel): `Tickwise.dmg`, attached by the macOS build a few minutes later.
+            >
+            > **Mac first launch (unsigned app):** right-click Tickwise in Applications -> Open -> Open. On macOS 15 or later: open it once, then System Settings -> Privacy & Security -> Open Anyway.
 
             **Bet sizing (defaults, adjustable in config.json):** minimum-size bets until the wallet reaches $200, then 5% of the wallet per bet; long shots under 30¢ are skipped; optional drawdown/losing-streak guard (off by default).
 

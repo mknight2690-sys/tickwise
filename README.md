@@ -1,12 +1,12 @@
 # Tickwise
 
-> 🪟 **Windows 11 only.** Tickwise currently does not run on Windows 10. Mac and Linux are not supported.
+> 💻 **Windows 11 and macOS** (Windows 10 not supported). macOS 11 or later, Apple Silicon and Intel (universal app). Linux is not supported.
 
 **Tickwise trades Polymarket's 5-minute crypto Up/Down markets automatically.** It watches BTC, ETH, SOL, XRP, DOGE, BNB and HYPE, prices each 5-minute window from live exchange feeds, and buys the side it rates as very likely to win in the last 15 to 80 seconds before the window closes.
 
 This repository is the version that is running live right now: the Python trading engine, the Tickwise desktop app (Electron), and the optional Tickwise Web dashboard. Personal credentials, ledgers and logs are **not** included.
 
-**Download:** [TickwiseSetup.exe (latest release)](https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe) · **Website:** https://mknight2690-sys.github.io/tickwise/
+**Download:** [Windows 11: TickwiseSetup.exe](https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe) · [macOS: Tickwise.dmg](https://github.com/mknight2690-sys/tickwise/releases/latest/download/Tickwise.dmg) · **Website:** https://mknight2690-sys.github.io/tickwise/
 
 > ⚠️ **Risk disclaimer.** Tickwise is not financial advice. In live mode it places real-money orders from your Polymarket wallet, and you can lose some or all of that money. Past results do not guarantee future results. Use it only with money you can afford to lose, and only where Polymarket is legal for you.
 
@@ -38,11 +38,32 @@ These are the defaults in `config.example.json` (copied to `config.json` by setu
 | `FADE_OPP_ASK_MAX` | `0.8` | Skips a side when the opposite side is already priced at or above this. | |
 | `MAX_LIVE_PER_WINDOW` | `0` | Max live positions per 5-minute window (`0` = unlimited). Editable in Settings. | |
 
-## Install (Windows 11 only)
+## Install on Windows 11
+
+Windows 10 is not supported.
 
 1. Download and run **TickwiseSetup.exe**, a standard Windows installer. You can pick the install folder, and it adds Start Menu and desktop shortcuts and an uninstaller (Settings → Apps → Tickwise). The installer is unsigned, so Windows SmartScreen may warn you: choose *More info → Run anyway*.
 2. On first launch, Tickwise offers to **set up the engine**. It copies the engine to `%USERPROFILE%\PolyPaperLive`, installs Python 3.12 with winget if it is missing, creates a virtual environment, installs the requirements, writes `config.json` in **PAPER mode**, and registers the `PolyPaperLive` logon task.
 3. Press **Start** in the app. Paper mode simulates trades with no real money.
+
+## Install on macOS (11 or later, Apple Silicon or Intel)
+
+1. Download **Tickwise.dmg**, open it and drag **Tickwise** into **Applications**.
+2. **First launch (unsigned app):** Tickwise is not signed with an Apple Developer ID or notarized, so Gatekeeper blocks the first open. Right-click (or Control-click) Tickwise in Applications → **Open** → **Open**. On macOS 15 Sequoia or later: open it once, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once. (Advanced alternative: `xattr -dr com.apple.quarantine /Applications/Tickwise.app`.)
+3. Tickwise offers to **set up the engine** and opens a Terminal window running `setup.sh`. It copies the engine to `~/PolyPaperLive`, uses Python 3.12 if you have it (python.org or Homebrew), otherwise downloads a private Python 3.12 with [uv](https://github.com/astral-sh/uv) into the engine folder (no admin rights), creates the venv, installs the requirements, writes `config.json` in **PAPER mode**, and registers two launchd agents in `~/Library/LaunchAgents`: `com.tickwise.polypaperlive` (runs `watchdog.sh`) and `com.tickwise.voice`.
+4. When the Terminal says Done, press **Start** in the app.
+
+How the Mac version differs from Windows:
+
+| Windows | macOS |
+|---|---|
+| Scheduled task `PolyPaperLive` runs `watchdog.ps1` at logon | launchd agent `com.tickwise.polypaperlive` runs `watchdog.sh` (same restart rules, never restarts inside the entry zone) |
+| `start.ps1` / `stop.ps1` / `restart.ps1` | `start.sh` / `stop.sh` / `restart.sh` |
+| Vault backups encrypted with Windows DPAPI | Vault backups encrypted with AES-256-GCM using a random key stored in your login Keychain (service `Tickwise-vault`) |
+| `timesync.ps1` resyncs the Windows clock | Not needed: macOS keeps its clock in sync automatically |
+| Engine keeps running while the PC is awake | The engine runs under `caffeinate -i`, so the Mac does not idle-sleep while it trades. Closing the lid or a forced sleep still pauses trading |
+
+What does not work on macOS: the optional **Tickwise Web** dashboard server (`web/`) is set up only on Windows (its runner is a PowerShell task); everything in the desktop app works. Trading only runs while you are logged in to the Mac, the same as the Windows logon task.
 
 ### Set up your keys (Vault tab)
 
@@ -89,6 +110,14 @@ cd ..\desktop; New-Item -ItemType Directory engine; Copy-Item ..\engine\* engine
 
 To run the engine directly, use `venv\Scripts\python.exe engine.py`. Use `start.ps1`, `stop.ps1` and `restart.ps1` to control the watchdog task.
 
+macOS from source:
+
+```bash
+git clone https://github.com/mknight2690-sys/tickwise
+cp -R tickwise/engine ~/PolyPaperLive && bash ~/PolyPaperLive/setup.sh   # venv, requirements, config.json (paper), launchd agents
+bash ~/PolyPaperLive/start.sh      # or press Start in the app; stop.sh / restart.sh to control it
+```
+
 ## Repository layout
 
 | Path | What |
@@ -110,7 +139,8 @@ These changes were needed to publish safely. The trading logic and thresholds ar
 - Personal credentials, wallet, ledgers, logs, heartbeat and calibration files were removed. `config.json` is replaced by `config.example.json`, which defaults to PAPER mode and keeps the live thresholds.
 - Hardcoded `C:\Users\…` paths in the scripts now use `$PSScriptRoot`.
 - The Vault tab also accepts the wallet private key (the trading wallet address is detected automatically), so a new user can set up entirely from the app. It also grants file access to the current Windows user.
-- The desktop app installs the bundled engine on first run (`setup.ps1`).
+- The desktop app installs the bundled engine on first run (`setup.ps1` on Windows, `setup.sh` on macOS).
+- macOS support adds bash twins of the PowerShell scripts, launchd agents, and Keychain-based backup encryption in `vault.py`. `engine.py` and `feeds.py` are byte-for-byte the live files.
 
 ## License
 
