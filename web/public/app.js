@@ -161,6 +161,10 @@ function render(s) {
   $('mPaper').className = s.mode === 'paper' ? 'on p' : ''; $('mLive').className = s.mode === 'live' ? 'on l' : '';
   if (document.activeElement !== $('bank')) $('bank').value = s.bankrollCfg || '';
   if (document.activeElement !== $('maxw')) $('maxw').value = s.maxPerWindow == null ? '' : s.maxPerWindow;
+  if (s.sizing && $('sizingtxt')) { const z = s.sizing, p = v => Math.round(v * 100) + '%', c = v => Math.round(v * 100) + '¢';
+    $('sizingtxt').textContent = (z.minBetBelow > 0 ? `Minimum-size bets until the wallet reaches $${z.minBetBelow}, then ${p(z.stakeFrac)} of the wallet per bet.` : `${p(z.stakeFrac)} of the wallet per bet.`)
+      + (z.minEntry > 0 ? ` Entries under ${c(z.minEntry)} are skipped.` : '') + (z.longshot > 0 ? ` Entries under ${c(z.longshot)} use the minimum size.` : '')
+      + (z.guard ? ` Guard ON: minimum size after a ${p(z.guardDd)} drawdown or ${z.guardStreak} losses in a row, until back to ${p(z.guardRecover)} of peak.` : ' Drawdown/losing-streak guard off.'); }
   $('login').checked = s.login; $('taskon').checked = /ready|running/i.test(s.task || ''); $('dirtxt').textContent = s.traderDir; $('ver').textContent = s.version;
 }
 async function refresh() { try { render(await tw.status(ledId)); } catch (e) { flash('Status error: ' + e.message); } }

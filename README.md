@@ -1,5 +1,7 @@
 # Tickwise
 
+> 🪟 **Windows 11 only.** Tickwise currently does not run on Windows 10. Mac and Linux are not supported.
+
 **Tickwise trades Polymarket's 5-minute crypto Up/Down markets automatically.** It watches BTC, ETH, SOL, XRP, DOGE, BNB and HYPE, prices each 5-minute window from live exchange feeds, and buys the side it rates as very likely to win in the last 15 to 80 seconds before the window closes.
 
 This repository is the version that is running live right now: the Python trading engine, the Tickwise desktop app (Electron), and the optional Tickwise Web dashboard. Personal credentials, ledgers and logs are **not** included.
@@ -14,11 +16,29 @@ This repository is the version that is running live right now: the Python tradin
 2. **Model.** Estimates the probability that the window closes Up or Down, using a conservative (worst-case) estimate.
 3. **Entry rule (live variant `v3_late_z`).** Only enters 15 to 80 seconds before close, when the conservative probability is at least 80%, the ask is 92¢ or less, and the net edge after fees is at least 3¢. It also skips a side when the opposite side is already priced at 80¢ or more (`FADE_OPP_ASK_MAX`).
 4. **Execution.** Orders are pre-signed and posted concurrently. On the live install, decision-to-post time logs at 0 to 0.5 ms.
-5. **Sizing.** Every bet is sized at 10% of equity (`STAKE_FRAC`), never below the exchange minimum order. There is no small-wallet minimum-bet phase: `MIN_BET_BELOW_EQUITY` is `0` (off) by default, matching the live install. Stake-reducers (never skips): `LONGSHOT_MIN_PX` (default `0.3`) places the minimum-size order when the entry price is below 30¢. `NEAR_STRIKE_MIN_BP` (minimum order when spot is within N bp of the window's start reference) is `0` (off) by default. Set either to `0` to turn it off.
+5. **Sizing.** Minimum-size bets until the wallet reaches $200, then 5% of the wallet per bet. Long shots under 30¢ are skipped. See [Bet sizing and config](#bet-sizing-and-config).
 6. **Voice.** `voice/tw_voice.py` (task `TickwiseVoice`, 127.0.0.1:18896) reads the live trades ledger and announces fills, wins and losses in the app and the web dashboard using free Microsoft neural voices (edge-tts).
 7. **Watchdog.** `watchdog.ps1` keeps the engine running, waits out VPN or geoblock outages, and never restarts inside the entry zone.
 
-## Install (Windows 10/11)
+## Bet sizing and config
+
+These are the defaults in `config.example.json` (copied to `config.json` by setup) and match the reference live install. Edit `%USERPROFILE%\PolyPaperLive\config.json` and restart the trader (Stop, then Start) to apply. The app's **Settings** tab shows the current values read-only.
+
+| Key | Default | What it does | How to tune |
+|---|---|---|---|
+| `MIN_BET_BELOW_EQUITY` | `200` | While the live wallet is below this many dollars, every bet is the exchange-minimum order (about $1 plus fees). | Lower it to start percentage sizing sooner; `0` turns the minimum-bet phase off. |
+| `LIVE_STAKE_FRAC` | `0.05` | At or above the cutoff, each live bet is this fraction of the wallet (0.05 = 5%). Never below the exchange minimum. | Smaller = slower and safer; if missing, the engine uses `STAKE_FRAC` (0.10). |
+| `MIN_ENTRY_PRICE` | `0.30` | Live entries whose ask is below this price (30¢) are skipped. | `0` = off. Higher skips more long shots. |
+| `LONGSHOT_MIN_PX` | `0.3` | Entries below this price use the minimum-size order instead of a full stake (never a skip). With `MIN_ENTRY_PRICE` at 0.30 these entries are already skipped. | `0` = off. |
+| `NEAR_STRIKE_MIN_BP` | `0` | Minimum-size order when spot is within N basis points of the window's start price. | `0` = off. |
+| `GUARD_ENABLED` | `false` | Drawdown / losing-streak guard. Sizing only: while active, every bet is minimum size; it never skips a trade. State is kept in `guard_state.json`. | `true` to turn it on. |
+| `GUARD_DD_FRAC` | `0.20` | Guard engages when equity falls this fraction below its peak (peak is adjusted for deposits and withdrawals). | e.g. `0.15` engages sooner. |
+| `GUARD_LOSS_STREAK` | `4` | Guard also engages after this many live losses in a row. | Lower = more cautious. |
+| `GUARD_RECOVER_FRAC` | `0.90` | Guard releases once equity is back to this fraction of the peak and a win has broken the streak. | Higher = stays cautious longer. |
+| `FADE_OPP_ASK_MAX` | `0.8` | Skips a side when the opposite side is already priced at or above this. | |
+| `MAX_LIVE_PER_WINDOW` | `0` | Max live positions per 5-minute window (`0` = unlimited). Editable in Settings. | |
+
+## Install (Windows 11 only)
 
 1. Download and run **TickwiseSetup.exe**, a standard Windows installer. You can pick the install folder, and it adds Start Menu and desktop shortcuts and an uninstaller (Settings → Apps → Tickwise). The installer is unsigned, so Windows SmartScreen may warn you: choose *More info → Run anyway*.
 2. On first launch, Tickwise offers to **set up the engine**. It copies the engine to `%USERPROFILE%\PolyPaperLive`, installs Python 3.12 with winget if it is missing, creates a virtual environment, installs the requirements, writes `config.json` in **PAPER mode**, and registers the `PolyPaperLive` logon task.

@@ -16,6 +16,7 @@ STOP
 LIVE_REFUSED.txt
 preflight.json
 calib*.json*
+guard_state.json*
 *.log
 *_stdout.txt
 *_stderr.txt

@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tickwise: automated trader for Polymarket 5-minute crypto markets</title>
-<meta name="description" content="Tickwise trades Polymarket's 5-minute crypto Up/Down markets on autopilot: 7 coins, late-window entries, sub-millisecond order posting. Free Windows download.">
+<meta name="description" content="Tickwise trades Polymarket's 5-minute crypto Up/Down markets on autopilot: 7 coins, late-window entries, sub-millisecond order posting. Free download for Windows 11.">
 <link rel="icon" href="icon.png">
 <meta property="og:title" content="Tickwise: Polymarket 5-minute crypto trader">
-<meta property="og:description" content="Seven coins, late-window entries, sub-millisecond order posting. Free download for Windows.">
+<meta property="og:description" content="Seven coins, late-window entries, sub-millisecond order posting. Free download for Windows 11.">
 <meta property="og:image" content="icon.png">
 <style>
 :root{--bg:#0b0f17;--bg2:#101726;--card:#131c2e;--line:#22304a;--txt:#e7ecf5;--mut:#93a1b8;--acc:#33d69f;--acc2:#4aa8ff;--warn:#ffb547;--bad:#ff6b6b}
@@ -79,23 +79,28 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
 .shot{display:block;width:100%;height:auto;border-radius:12px;border:1px solid rgba(255,255,255,.12);box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}@media(max-width:760px){.opts{grid-template-columns:1fr}}
 .opt{padding:16px 18px;border:1px solid rgba(255,255,255,.12);border-radius:14px}.opt h3{margin:0 0 6px}
+.w11{margin-top:12px;display:inline-block;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,196,0,.45);background:rgba(255,196,0,.09);color:#ffd866;font-size:.92rem}.w11 b{color:#ffe08a}
+.sizing{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}@media(max-width:760px){.sizing{grid-template-columns:1fr}}
+.sz{padding:18px;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:rgba(255,255,255,.02)}.sz b.big{display:block;font-size:1.6rem;color:var(--acc);margin-bottom:4px}.sz h3{margin:0 0 6px;font-size:1rem}
 </style>
 </head>
 <body>
 <nav><div class="wrap">
   <a class="brand" href="#"><img src="icon.png" alt="">Tickwise</a>
-  <div class="links"><a href="#how">How it works</a><a href="#features">Features</a><a href="#setup">Setup</a><a href="#keys">Keys</a><a href="#faq">FAQ</a><a class="btn primary sm" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">Download</a></div>
+  <div class="links"><a href="#how">How it works</a><a href="#features">Features</a><a href="#sizing">Bet sizing</a><a href="#setup">Setup</a><a href="#keys">Keys</a><a href="#faq">FAQ</a><a class="btn primary sm" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">Download</a></div>
 </div></nav>
 
 <header class="hero"><div class="wrap grid">
   <div>
-    <div class="pill"><b>v1.0.6</b> · free Windows download</div>
+    <div class="pill"><b>v1.0.7</b> · free download for Windows 11</div>
     <h1>Polymarket's 5-minute crypto markets, <span>traded on autopilot.</span></h1>
     <p class="lead">Tickwise watches seven coins every five minutes. It waits until the last 15 to 80 seconds of each window and only buys when the odds are strongly in its favor. Orders go out in under a millisecond.</p>
     <div class="cta">
-      <a class="btn primary" id="dl-hero" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download for Windows</a>
+      <a class="btn primary" id="dl-hero" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download for Windows 11</a>
       <a class="btn ghost" href="https://github.com/mknight2690-sys/tickwise">View source on GitHub</a>
     </div>
+    <div class="w11" role="note"><b>Windows 11 only.</b> Tickwise currently does not run on Windows 10. Mac and Linux are not supported.</div>
+    <p class="small" style="margin:10px 0 0"><b>Bet sizing:</b> minimum-size bets until your wallet reaches $200, then 5% of the wallet per bet; long shots under 30¢ are skipped. <a href="#sizing">How bet sizing works →</a></p>
     <div class="keysbox" id="quick-keys">
       <h3>🔐 Set up your keys (after installing)</h3>
       <ol>
@@ -119,6 +124,17 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
   </div>
 </div></header>
 
+<section id="sizing" class="alt"><div class="wrap">
+  <h2>How bet sizing works</h2>
+  <p class="sub">Tickwise sizes every live bet by these rules. They are the defaults in the installer and match the reference live install.</p>
+  <div class="sizing">
+    <div class="sz"><b class="big">Under $200</b><h3>Minimum-size bets</h3><p>Until your Polymarket wallet reaches <b>$200</b>, every bet is the exchange's minimum order (about $1 plus fees).</p></div>
+    <div class="sz"><b class="big">5%</b><h3>Of the wallet per bet</h3><p>Once the wallet is at <b>$200 or more</b>, each bet is <b>5% of the wallet</b>, so stakes grow and shrink with your balance.</p></div>
+    <div class="sz"><b class="big">&lt; 30¢</b><h3>Long shots skipped</h3><p>Entries priced <b>under 30¢</b> are skipped entirely. Tickwise only buys sides it rates as likely winners.</p></div>
+  </div>
+  <p class="small">All of this is adjustable in <code>config.json</code> in the trader folder: <code>MIN_BET_BELOW_EQUITY</code> (the $200 cutoff), <code>LIVE_STAKE_FRAC</code> (the 5%), <code>MIN_ENTRY_PRICE</code> (the 30¢ floor). An optional drawdown / losing-streak guard (<code>GUARD_ENABLED</code>, off by default) can drop bets to the minimum size after a losing run. The current values are shown read-only in the app's Settings tab. Changes apply after restarting the trader. See the <a href="https://github.com/mknight2690-sys/tickwise#bet-sizing-and-config">README</a> for every setting.</p>
+</div></section>
+
 <section id="how"><div class="wrap">
   <h2>How it works</h2>
   <p class="sub">Every five minutes Polymarket opens a market for each coin: will it close the window higher (Up) or lower (Down)? Tickwise prices those markets with live exchange data and only acts when the numbers line up.</p>
@@ -136,7 +152,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
     <div class="card"><div class="ico">📊</div><h3>Live dashboard</h3><p>Shows wallet balance, open bets, win rate and engine health, with a heartbeat every few seconds.</p></div>
     <div class="card"><div class="ico">🔐</div><h3>Vault tab</h3><p>You add your Polymarket private key inside the app (API key optional); your trading wallet is found automatically. They are checked with Polymarket, stored with locked-down permissions and never shown again.</p></div>
     <div class="card"><div class="ico">🧪</div><h3>Paper mode first</h3><p>It simulates every trade with no real money until you choose to go live.</p></div>
-    <div class="card"><div class="ico">🛡️</div><h3>Built-in guards</h3><p>It skips a side when the other side is already priced at 80¢ or more, sizes every bet at 10% of equity (never below the exchange minimum), and drops to the minimum-size order, never a skip, when the entry price is under 30¢, and refuses live mode unless you confirm it in writing.</p></div>
+    <div class="card"><div class="ico">🛡️</div><h3>Built-in guards</h3><p>It skips a side when the other side is already priced at 80¢ or more, places minimum-size bets until the wallet reaches $200 and 5% of the wallet per bet after that, skips long shots under 30¢, and refuses live mode unless you confirm it in writing.</p></div>
     <div class="card"><div class="ico">🔁</div><h3>Self-healing watchdog</h3><p>It restarts the engine if it stops, waits out VPN or geoblock drops, and never restarts in the middle of an entry window.</p></div>
     <div class="card"><div class="ico">🔔</div><h3>Alerts and logs</h3><p>Desktop notifications for wins and problems, a full trade history, a paper-vs-live comparison and the engine log.</p></div>
   </div>
@@ -156,7 +172,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
 
 <section id="setup" class="alt"><div class="wrap">
   <h2>Up and running in minutes</h2>
-  <p class="sub">Windows 10 or 11. Tickwise installs the Python it needs for you.</p>
+  <p class="sub"><b>Windows 11 only</b> (Windows 10 is not supported). Tickwise installs the Python it needs for you.</p>
   <div class="steps">
     <div class="step"><h3>Download &amp; install</h3><p>Run <code>TickwiseSetup.exe</code>. It adds Start Menu and desktop shortcuts and an uninstaller. If SmartScreen warns you about an unsigned app, choose <i>More info → Run anyway</i>.</p></div>
     <div class="step"><h3>Set up the engine</h3><p>On first launch, click <b>Set up now</b>. Tickwise installs its engine and starts in paper mode.</p></div>
@@ -172,6 +188,8 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
     <div class="opt"><h3>Option A: load a file</h3><p>Put your private key, API key, secret and passphrase in a text file on your computer. Labels are optional (for example <code>PRIVATE_KEY=…</code>) and any order works. In the Vault tab click <b>Choose the file Polymarket gave you</b>, pick the file, check the masked preview, then click <b>Verify &amp; save</b>.</p></div>
     <div class="opt"><h3>Option B: copy-paste</h3><p>Copy each credential and paste it into its own field: <b>Wallet private key</b>, <b>API key</b>, <b>Secret</b>, <b>Passphrase</b>. Then click <b>Verify &amp; save</b>. (API key, secret and passphrase are optional; Tickwise can derive them from the private key.)</p></div>
   </div>
+  <p style="margin:0 0 14px"><a class="btn primary sm" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download for Windows 11</a></p>
+  <div class="w11" style="margin:0 0 16px" role="note"><b>Windows 11 only.</b> Tickwise currently does not run on Windows 10. Mac and Linux are not supported.</div>
   <img class="shot" src="vault.png" alt="Tickwise Vault tab with the four credential fields empty">
   <p class="small" style="margin-top:12px">Verify &amp; save checks the credentials with Polymarket first (read-only). Only if they pass are they stored, with locked-down file permissions and an encrypted backup of the old ones. Values are never shown again. <b>Verify current credentials</b> re-checks what's saved at any time. Builder keys are not trading keys and will be rejected with a clear message.</p>
 </div></section>
@@ -182,15 +200,17 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
   <details><summary>Do I need a Polymarket account?</summary><p>Yes. In live mode Tickwise trades from your own Polymarket wallet, which you add in the Vault tab. Paper mode works without one.</p></details>
   <details><summary>Where are my keys stored? Can anyone see them?</summary><p>Only on your PC, in the engine's <code>live</code> folder, with permissions locked to you, and with a Windows DPAPI-encrypted copy. The Vault tab never displays them after saving, and Tickwise only uses them on your PC to sign and authenticate your own Polymarket orders.</p></details>
   <details><summary>Will it work in my country?</summary><p>Polymarket blocks trading in some countries, including the US. Tickwise checks Polymarket's geoblock status and waits while you're blocked. It is your responsibility to follow Polymarket's terms and your local laws.</p></details>
-  <details><summary>How much money do I need?</summary><p>The exchange minimum is about $1 per order plus fees. Tickwise sizes every bet at 10% of your balance, never below that exchange minimum. Only use money you can afford to lose.</p></details>
-  <details><summary>Does it run on Mac or Linux?</summary><p>The installer is Windows only. The Python engine is portable, but the watchdog and Vault encryption are built for Windows.</p></details>
+  <details><summary>How much money do I need?</summary><p>The exchange minimum is about $1 per order plus fees. Tickwise places minimum-size bets until your wallet reaches $200, then bets 5% of the wallet each time. Long shots under 30¢ are skipped. All of it is adjustable in config.json. Only use money you can afford to lose.</p></details>
+  <details open><summary>Which Windows versions are supported?</summary><p><b>Windows 11 only.</b> Tickwise currently does not work on Windows 10. You need a 64-bit Windows 11 PC.</p></details>
+  <details><summary>Does it run on Mac or Linux?</summary><p>No. The installer is for Windows 11 only. The Python engine is portable, but the watchdog and Vault encryption are built for Windows.</p></details>
   <details><summary>Why does Windows warn me about the installer?</summary><p>The installer isn't code-signed yet, so SmartScreen shows a warning. You can check the source and see the build log in the GitHub Actions workflow that produces the exe.</p></details>
 </div></section>
 
 <section class="dl"><div class="wrap">
   <h2>Ready to see it trade?</h2>
   <p class="sub" style="margin:0 auto 26px">Install it, watch it in paper mode, and decide for yourself.</p>
-  <a class="btn primary" id="dl-bottom" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download Tickwise for Windows</a>
+  <a class="btn primary" id="dl-bottom" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download Tickwise for Windows 11</a>
+  <div><div class="w11" role="note"><b>Windows 11 only.</b> Tickwise currently does not run on Windows 10. Mac and Linux are not supported.</div></div>
   <p class="small" style="margin-top:12px"><a href="https://github.com/mknight2690-sys/tickwise/releases/latest">Release notes</a> · <a href="https://github.com/mknight2690-sys/tickwise">Source code</a></p>
 </div></section>
 

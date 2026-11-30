@@ -347,11 +347,74 @@ def live_stake_frac():
     thr = float((CFG or {}).get("MIN_BET_BELOW_EQUITY") or 0)
     w = LAST_WALLET[0]
     mode = "min" if (thr > 0 and (w is None or float(w) < thr)) else "frac"
+    if GUARD_ST.get("active"): mode = "min"   # drawdown/streak guard: state is computed on settle/transfer, read here (O(1))
     if mode != _SIZING[0]:
         _SIZING[0] = mode
-        try: log(f"SIZING: wallet {('$%.2f' % float(w)) if w is not None else 'unknown'} vs MIN_BET_BELOW_EQUITY ${thr:.0f} -> " + ("MINIMUM-size bets" if mode == "min" else f"{STAKE_FRAC:.0%} of equity"))
+        try: log(f"SIZING: wallet {('$%.2f' % float(w)) if w is not None else 'unknown'} vs MIN_BET_BELOW_EQUITY ${thr:.0f}, guard {'ON' if GUARD_ST.get('active') else 'off'} -> " + ("MINIMUM-size bets" if mode == "min" else f"{float((CFG or {}).get('LIVE_STAKE_FRAC') or STAKE_FRAC):.0%} of equity"))
         except Exception: pass
-    return 0.0 if mode == "min" else STAKE_FRAC
+    return 0.0 if mode == "min" else float((CFG or {}).get("LIVE_STAKE_FRAC") or STAKE_FRAC)   # Dad t1053u: 5% above cutoff
+
+# ------------------------------------------------------------------ drawdown / losing-streak guard (Dad t1025u)
+# SIZING ONLY: while active every live entry is the exchange-minimum order; it never skips or blocks a trade.
+# Engage:  equity <= (1 - GUARD_DD_FRAC) * peak   OR   consecutive live losses >= GUARD_LOSS_STREAK
+# Release: equity >= GUARD_RECOVER_FRAC * peak    AND  a win has broken the streak since it engaged
+# Equity = live ledger equity (cash + open positions at cost). Peak is net of deposits/withdrawals: every
+# transfer the activity API reports (maybe_adjust_from_activity) shifts the peak by the same signed amount,
+# so a withdrawal is never treated as drawdown and a deposit never fakes a new high. A balance jump that
+# the activity API does not report is NOT inferred (the ledger never infers transfers from wallet gaps).
+# State persists in guard_state.json; evaluated on settle / transfer / the 15s settle tick, never at post time.
+GUARD_CFG = dict(enabled=True, dd=0.20, streak=4, recover=0.90)
+GUARD_ST = {"active": False, "peak": None, "streak": 0, "win_since": True, "reason": None, "ts": None}
+GUARD_FILE = f"{BASE}/guard_state.json"
+def guard_load(variant=None):
+    try:
+        d = json.load(open(GUARD_FILE)); GUARD_ST.update({k: d[k] for k in GUARD_ST if k in d}); return
+    except Exception: pass
+    # first run: seed the current losing streak from the live ledger's settled trades (peak seeds from equity on first eval)
+    try:
+        n = 0
+        for l in open(f"{BASE}/live_ledgers/LIVE_{variant}/trades.jsonl"):
+            try: r = json.loads(l)
+            except Exception: continue
+            if r.get("type") == "settle" and r.get("mode") == "live": n = 0 if r.get("win") else n + 1
+        GUARD_ST["streak"] = n; GUARD_ST["win_since"] = (n == 0)
+    except Exception: pass
+def guard_save():
+    try: write_json_bg(GUARD_FILE, dict(GUARD_ST, cfg=GUARD_CFG))
+    except Exception: pass
+def _guard_led():
+    for led in LEDG.values():
+        if led.mode == "live": return led
+    return None
+def guard_eval(why="tick"):
+    led = _guard_led()
+    if led is None: return
+    eq = float(led.equity()); st = GUARD_ST; changed = False
+    if st["peak"] is None or eq > st["peak"] + 1e-9: st["peak"] = round(eq, 4); changed = True
+    pk = float(st["peak"] or eq)
+    if not GUARD_CFG["enabled"]:
+        if st["active"]: st["active"] = False; st["reason"] = None; changed = True; log("GUARD released: disabled in config")
+    elif not st["active"]:
+        r = None
+        if pk > 0 and eq <= (1.0 - GUARD_CFG["dd"]) * pk + 1e-9: r = f"drawdown equity ${eq:.2f} <= {1-GUARD_CFG['dd']:.0%} of peak ${pk:.2f}"
+        elif st["streak"] >= GUARD_CFG["streak"]: r = f"{st['streak']} consecutive live losses (>= {GUARD_CFG['streak']})"
+        if r:
+            st.update(active=True, reason=r, win_since=False, ts=now()); changed = True
+            log(f"GUARD ENGAGED ({why}): {r} -> MINIMUM-size bets until equity >= {GUARD_CFG['recover']:.0%} of peak (${GUARD_CFG['recover']*pk:.2f}) and a win breaks the streak")
+    else:
+        if eq >= GUARD_CFG["recover"] * pk - 1e-9 and st["win_since"] and st["streak"] == 0:
+            log(f"GUARD RELEASED ({why}): equity ${eq:.2f} >= {GUARD_CFG['recover']:.0%} of peak ${pk:.2f} and a win broke the streak -> normal sizing")
+            st.update(active=False, reason=None, ts=now()); changed = True
+    if changed: guard_save()
+def guard_on_settle(win):
+    if win: GUARD_ST["streak"] = 0; GUARD_ST["win_since"] = True
+    else: GUARD_ST["streak"] = int(GUARD_ST.get("streak") or 0) + 1
+    guard_save(); guard_eval("settle")
+def guard_on_transfer(signed):
+    if GUARD_ST.get("peak") is not None:
+        GUARD_ST["peak"] = round(max(0.0, float(GUARD_ST["peak"]) + float(signed)), 4)
+        log(f"GUARD peak adjusted {signed:+.2f} for {'deposit' if signed > 0 else 'withdrawal'} -> peak ${GUARD_ST['peak']:.2f}")
+    guard_save(); guard_eval("transfer")
 
 LONGSHOT_PX = [0.0]   # config LONGSHOT_MIN_PX (Dad t1005u): live entry ask below this -> minimum-size order (never a skip). 0 = off
 NEAR_STRIKE_BP = [0.0]  # config NEAR_STRIKE_MIN_BP (Dad t1005u): |spot - window ref| within this many bp -> minimum-size order. 0 = off
@@ -567,6 +630,8 @@ def maybe_adjust_from_activity(led, funder, wallet=None, min_ts=None):
                                 kind=kind,
                                 note=f"activity {_activity_ts(row):.0f}")
         if rec:
+            try: guard_on_transfer(signed)
+            except Exception: pass
             rec["transfer_key"] = transfer_key(row)
             rec["activity_ts"] = t
             mark_recorded_transfer(led, row, rec)
@@ -786,6 +851,9 @@ def settle():
                               roi=round(pnl / (o["cost"] + o["fee"]), 5), edge=o["edge"], p_side=o["p_side"], tau=o["tau"], pid=o["pid"]))
                 if led.mode == "live" and win:
                     led.st.setdefault("redeem", []).append(dict(cid=cid, end=o["end"], tries=0, last=0))
+                if led.mode == "live":
+                    try: guard_on_settle(win)
+                    except Exception: pass
                 led.save()
                 log(f"SETTLE {led.name} {o['asset']} {o['side']} out={out} pnl {pnl:+.3f} cash {led.st['cash']:.2f}")
         if cid in CAL:
@@ -878,7 +946,7 @@ def heartbeat(nev, nloop, live_exec=None, wallet=None, state="running"):
     if live_exec is not None:
         st = live_exec.latency_stats()
         if st: hb["post_ms"] = st
-    hb["sizing"] = _SIZING[0]; hb["min_bet_below"] = (CFG or {}).get("MIN_BET_BELOW_EQUITY"); hb["min_entry_price"] = MIN_ENTRY_PX[0]; hb["fade_opp_ask_max"] = FADE_OPP_ASK[0]; hb["longshot_min_px"] = LONGSHOT_PX[0]; hb["near_strike_min_bp"] = NEAR_STRIKE_BP[0]
+    hb["sizing"] = _SIZING[0]; hb["min_bet_below"] = (CFG or {}).get("MIN_BET_BELOW_EQUITY"); hb["min_entry_price"] = MIN_ENTRY_PX[0]; hb["fade_opp_ask_max"] = FADE_OPP_ASK[0]; hb["longshot_min_px"] = LONGSHOT_PX[0]; hb["near_strike_min_bp"] = NEAR_STRIKE_BP[0]; hb["guard"] = dict(active=GUARD_ST.get("active"), peak=GUARD_ST.get("peak"), streak=GUARD_ST.get("streak"), reason=GUARD_ST.get("reason"))
     if wallet is not None:
         try:
             hb["wallet_pusd"] = float(wallet)
@@ -951,6 +1019,9 @@ def main():
     FADE_OPP_ASK[0] = float(cfg.get("FADE_OPP_ASK_MAX") or 0)
     LONGSHOT_PX[0] = float(cfg.get("LONGSHOT_MIN_PX") or 0)
     NEAR_STRIKE_BP[0] = float(cfg.get("NEAR_STRIKE_MIN_BP") or 0)
+    GUARD_CFG.update(enabled=bool(cfg.get("GUARD_ENABLED", True)), dd=float(cfg.get("GUARD_DD_FRAC", 0.20)), streak=int(cfg.get("GUARD_LOSS_STREAK", 4)), recover=float(cfg.get("GUARD_RECOVER_FRAC", 0.90)))
+    guard_load(cfg.get("LIVE_VARIANT"))
+    log(f"CONFIG loaded: GUARD_ENABLED={GUARD_CFG['enabled']} GUARD_DD_FRAC={GUARD_CFG['dd']:.2f} GUARD_LOSS_STREAK={GUARD_CFG['streak']} GUARD_RECOVER_FRAC={GUARD_CFG['recover']:.2f} (peak {GUARD_ST.get('peak')}, streak {GUARD_ST.get('streak')}, active {GUARD_ST.get('active')}; sizing only, never skips)")
     log(f"CONFIG loaded: LONGSHOT_MIN_PX={LONGSHOT_PX[0]:.2f} NEAR_STRIKE_MIN_BP={NEAR_STRIKE_BP[0]:.2f} (reduce-to-minimum only, never skip)")
     log(f"CONFIG loaded: FADE_OPP_ASK_MAX={FADE_OPP_ASK[0]:.2f}")
     log(f"CONFIG loaded: MIN_BET_BELOW_EQUITY={cfg.get('MIN_BET_BELOW_EQUITY')} MIN_ENTRY_PRICE={MIN_ENTRY_PX[0]:.2f} TRADE_UNTIL_MIN_ORDER={cfg.get('TRADE_UNTIL_MIN_ORDER')} CASH_HALT={cfg.get('CASH_HALT')} HALT_FRAC={cfg.get('HALT_FRAC')} executor=concurrent-post+deferred-ghost presign=tau<=100")
@@ -1009,7 +1080,10 @@ def main():
         t0 = now()
         try:
             nev = evaluate()
-            if now() - last_settle > 15: settle(); last_settle = now()
+            if now() - last_settle > 15:
+                settle(); last_settle = now()
+                try: guard_eval()
+                except Exception: pass
             # never block the loop with a wallet round trip inside the shared 15-80s entry zone (all 5-min windows end together)
             if live_exec and now() - last_wallet >= 10 and not (212 <= int(now()) % DUR <= 287):
                 try:
