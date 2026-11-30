@@ -207,6 +207,8 @@ function readLedger(l, bankrollCfg) {
   };
 }
 
+function venueOf(cfg) { return /^\s*(us|usa|polymarket[ .]us)\s*$/i.test(String((cfg || {}).VENUE || '')) ? 'us' : 'international'; }
+
 async function getStatus(ledgerId) {
   const cfg = readJson(T('config.json')) || {};
   const hb = readHeartbeat();
@@ -225,7 +227,7 @@ async function getStatus(ledgerId) {
   if (refused) state = 'REFUSED';
   return {
     now: Date.now(), traderDir: settings.traderDir, state, hbAge, enginePid, hb: hb ? { loops: hb.loops, spotAge: hb.spot_age, version: hb.version, evalN: hb.last_eval_n, wallet_pusd: hb.wallet_pusd, wallet_ts: hb.wallet_ts, state: hb.state } : null,
-    stopFile, refused, mode, variant, bankrollCfg: Number(cfg.LIVE_BANKROLL) || 0, sizing: { minBetBelow: Number(cfg.MIN_BET_BELOW_EQUITY) || 0, stakeFrac: cfg.LIVE_STAKE_FRAC == null ? 0.10 : Number(cfg.LIVE_STAKE_FRAC), minEntry: Number(cfg.MIN_ENTRY_PRICE) || 0, longshot: Number(cfg.LONGSHOT_MIN_PX) || 0, guard: cfg.GUARD_ENABLED == null ? true : !!cfg.GUARD_ENABLED, guardDd: cfg.GUARD_DD_FRAC == null ? 0.20 : Number(cfg.GUARD_DD_FRAC), guardStreak: cfg.GUARD_LOSS_STREAK == null ? 4 : Number(cfg.GUARD_LOSS_STREAK), guardRecover: cfg.GUARD_RECOVER_FRAC == null ? 0.90 : Number(cfg.GUARD_RECOVER_FRAC) }, maxPerWindow: cfg.MAX_LIVE_PER_WINDOW == null ? null : Number(cfg.MAX_LIVE_PER_WINDOW), liveOnly: !!cfg.LIVE_ONLY,
+    stopFile, refused, mode, venue: venueOf(cfg), variant, bankrollCfg: Number(cfg.LIVE_BANKROLL) || 0, sizing: { minBetBelow: Number(cfg.MIN_BET_BELOW_EQUITY) || 0, stakeFrac: cfg.LIVE_STAKE_FRAC == null ? 0.10 : Number(cfg.LIVE_STAKE_FRAC), minEntry: Number(cfg.MIN_ENTRY_PRICE) || 0, longshot: Number(cfg.LONGSHOT_MIN_PX) || 0, guard: cfg.GUARD_ENABLED == null ? true : !!cfg.GUARD_ENABLED, guardDd: cfg.GUARD_DD_FRAC == null ? 0.20 : Number(cfg.GUARD_DD_FRAC), guardStreak: cfg.GUARD_LOSS_STREAK == null ? 4 : Number(cfg.GUARD_LOSS_STREAK), guardRecover: cfg.GUARD_RECOVER_FRAC == null ? 0.90 : Number(cfg.GUARD_RECOVER_FRAC) }, maxPerWindow: cfg.MAX_LIVE_PER_WINDOW == null ? null : Number(cfg.MAX_LIVE_PER_WINDOW), liveOnly: !!cfg.LIVE_ONLY,
     wallet: (hb && hb.wallet_pusd != null && !Number.isNaN(Number(hb.wallet_pusd)))
       ? { pusd: Number(hb.wallet_pusd), geoblocked: wallet.geoblocked, ok: true, ts: (hb.wallet_ts || hb.ts) * 1000, busy: false, err: null, source: 'engine' }
       : { pusd: wallet.pusd, geoblocked: wallet.geoblocked, ok: wallet.ok, ts: wallet.ts, busy: wallet.busy, err: wallet.err, source: 'probe' },
@@ -301,6 +303,20 @@ function setupIpc() {
     const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Restart trader now', 'Later'], defaultId: 0, cancelId: 1, title: 'Apply mode', message: `MODE set to ${mode.toUpperCase()}.`, detail: 'The engine reads config.json at startup. Restart it now to apply?' });
     if (r.response === 0) { await doStop(); const s = await doStart(); return { ok: s.ok, message: `Mode ${mode.toUpperCase()} applied. ${s.message}` }; }
     return { ok: true, message: `MODE=${mode} saved. Restart the trader to apply.` };
+  }));
+  ipcMain.handle('setVenue', guard(async (_e, v) => {
+    v = String(v).toLowerCase(); if (!['international', 'us'].includes(v)) return { ok: false, message: 'Bad exchange.' };
+    const cfg = readJson(T('config.json')); if (!cfg) return { ok: false, message: 'config.json unreadable.' };
+    if (venueOf(cfg) === v) return { ok: true, message: `Already on ${v === 'us' ? 'Polymarket US' : 'Polymarket (international)'}.` };
+    const name = v === 'us' ? 'Polymarket US (polymarket.us)' : 'Polymarket international (polymarket.com)';
+    const live = String(cfg.MODE).toLowerCase() === 'live';
+    const c = await dialog.showMessageBox(win, { type: live ? 'warning' : 'question', buttons: ['Switch exchange', 'Cancel'], defaultId: live ? 1 : 0, cancelId: 1, title: 'Switch exchange',
+      message: `Trade on ${name}?`, detail: (v === 'us' ? 'Polymarket US needs a verified polymarket.us account and an API key (Vault tab -> Polymarket US). It lists 5-minute Up/Down markets for BTC, ETH, SOL and XRP only. No VPN needed.' : 'Polymarket international needs your polymarket.com wallet key (Vault tab) and a connection from an allowed country.') + ' Strategy and sizing are the same on both.' + (live ? '\n\nYou are in LIVE mode: after a restart the trader places REAL orders on the new exchange.' : '') + '\n\nThis only edits VENUE in config.json; restart the trader to apply.' });
+    if (c.response !== 0) return { ok: false, cancelled: true, message: 'Cancelled.' };
+    cfg.VENUE = v; writeJson(T('config.json'), cfg);
+    const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Restart trader now', 'Later'], defaultId: 0, cancelId: 1, title: 'Apply exchange', message: `Exchange set to ${name}.`, detail: 'The engine reads config.json at startup. Restart it now to apply?' });
+    if (r.response === 0) { await doStop(); const s = await doStart(); return { ok: s.ok, message: `Exchange ${v === 'us' ? 'Polymarket US' : 'Polymarket'} applied. ${s.message}` }; }
+    return { ok: true, message: `VENUE=${v} saved. Restart the trader to apply.` };
   }));
   ipcMain.handle('setBankroll', guard(async (_e, v) => {
     v = Number(v); if (!isFinite(v) || v <= 0 || v > 1e6) return { ok: false, message: 'Enter a bankroll greater than 0.' };
@@ -446,7 +462,10 @@ function vaultRun(cmd, payload) {
   });
 }
 function setupVaultIpc() {
-  ipcMain.handle('vaultStatus', () => vaultRun('status'));
+  ipcMain.handle('vaultStatus', async () => { const r = await vaultRun('us-status'); return (r && r.message === 'unknown command') ? vaultRun('status') : r; });
+  ipcMain.handle('vaultUsVerify', () => vaultRun('us-verify'));
+  ipcMain.handle('vaultUsDetect', (_e, p) => { const s = v => (typeof v === 'string' ? v.slice(0, 20000) : ''); return vaultRun('us-detect', { text: s(p && p.text), key_id: s(p && p.key_id), secret_key: s(p && p.secret_key) }); });
+  ipcMain.handle('vaultUsSave', (_e, p) => { const s = v => (typeof v === 'string' ? v.slice(0, 20000) : ''); return vaultRun('us-save', { text: s(p && p.text), key_id: s(p && p.key_id), secret_key: s(p && p.secret_key) }); });
   ipcMain.handle('vaultVerify', () => vaultRun('verify'));
   ipcMain.handle('vaultDetect', (_e, p) => {
     const s = v => (typeof v === 'string' ? v.slice(0, 20000) : '');

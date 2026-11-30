@@ -140,7 +140,7 @@ function drawMain() {
 function render(s) {
   S = s; L = s.ledger;
   $('pillState').textContent = s.state; $('pillState').className = 'pill ' + s.state;
-  $('modepill').textContent = s.mode.toUpperCase(); $('modepill').className = 'pill mode ' + s.mode;
+  $('modepill').textContent = s.mode.toUpperCase() + (s.venue === 'us' ? ' · US' : ''); $('modepill').className = 'pill mode ' + s.mode;
   const run = s.state === 'RUNNING'; const q = $('quick'); q.textContent = run ? '■ Stop trading' : '▶ Start trading'; q.className = 'btn quick ' + (run ? 'run' : 'idle');
   if (s.refused) flash('Engine refused to start: ' + s.refused);
   renderHealth(s);
@@ -158,6 +158,7 @@ function render(s) {
     $('stBest').textContent = st.bestW ? `best ${st.bestW} wins` : ''; $('dots').innerHTML = st.last.length ? st.last.map((x, i) => `<i class="${x}" style="animation-delay:${i * 25}ms"></i>`).join('') : '<span class="muted small">Results appear here as trades settle.</span>';
     renderStats(); renderFeed(); renderTrades(); drawMain();
   }
+  if ($('vnIntl')) { $('vnIntl').className = s.venue === 'us' ? '' : 'on p'; $('vnUs').className = s.venue === 'us' ? 'on p' : ''; }
   $('mPaper').className = s.mode === 'paper' ? 'on p' : ''; $('mLive').className = s.mode === 'live' ? 'on l' : '';
   if (document.activeElement !== $('bank')) $('bank').value = s.bankrollCfg || '';
   if (document.activeElement !== $('maxw')) $('maxw').value = s.maxPerWindow == null ? '' : s.maxPerWindow;
@@ -236,6 +237,7 @@ $('quick').onclick = () => (S && S.state === 'RUNNING') ? act(() => tw.stop(), '
 $('btnStart').onclick = () => act(() => tw.start(), 'Starting trader');
 $('btnStop').onclick = () => act(() => tw.stop(), 'Stopping trader');
 $('btnRestart').onclick = () => act(() => tw.restart(), 'Restarting trader');
+if ($('vnIntl')) { $('vnIntl').onclick = () => act(() => tw.setVenue('international'), 'Saving exchange'); $('vnUs').onclick = () => act(() => tw.setVenue('us'), 'Saving exchange'); }
 $('mPaper').onclick = () => act(() => tw.setMode('paper'), 'Saving mode');
 $('mLive').onclick = () => act(() => tw.setMode('live'), 'Saving mode');
 $('saveBank').onclick = () => act(() => tw.setBankroll($('bank').value), 'Saving bankroll');

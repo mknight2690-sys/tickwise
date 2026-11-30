@@ -2,7 +2,7 @@
 
 > 💻 **Windows 11 and macOS** (Windows 10 not supported). macOS 11 or later, Apple Silicon and Intel (universal app). Linux is not supported.
 
-**Tickwise trades Polymarket's 5-minute crypto Up/Down markets automatically.** It watches BTC, ETH, SOL, XRP, DOGE, BNB and HYPE, prices each 5-minute window from live exchange feeds, and buys the side it rates as very likely to win in the last 15 to 80 seconds before the window closes.
+**Tickwise trades Polymarket's 5-minute crypto Up/Down markets automatically, on Polymarket (polymarket.com, international) or Polymarket US (polymarket.us).** It watches BTC, ETH, SOL, XRP, DOGE, BNB and HYPE (BTC, ETH, SOL and XRP on Polymarket US), prices each 5-minute window from live exchange feeds, and buys the side it rates as very likely to win in the last 15 to 80 seconds before the window closes.
 
 This repository is the version that is running live right now: the Python trading engine, the Tickwise desktop app (Electron), and the optional Tickwise Web dashboard. Personal credentials, ledgers and logs are **not** included.
 
@@ -18,7 +18,8 @@ This repository is the version that is running live right now: the Python tradin
 4. **Execution.** Orders are pre-signed and posted concurrently. On the live install, decision-to-post time logs at 0 to 0.5 ms.
 5. **Sizing.** Minimum-size bets until the wallet reaches $200, then 5% of the wallet per bet. Long shots under 30¢ are skipped. See [Bet sizing and config](#bet-sizing-and-config).
 6. **Voice.** `voice/tw_voice.py` (task `TickwiseVoice`, 127.0.0.1:18896) reads the live trades ledger and announces fills, wins and losses in the app and the web dashboard using free Microsoft neural voices (edge-tts).
-7. **Watchdog.** `watchdog.ps1` keeps the engine running, waits out VPN or geoblock outages, and never restarts inside the entry zone.
+7. **Watchdog.** `watchdog.ps1` keeps the engine running, waits out VPN or geoblock outages (international) or network outages (Polymarket US), and never restarts inside the entry zone.
+8. **Exchange.** `VENUE` in config.json picks the exchange: `international` (default) or `us`. Only the exchange adapter changes; the model, entry rule and sizing are identical. See [Polymarket US](#polymarket-us).
 
 ## Bet sizing and config
 
@@ -94,7 +95,37 @@ Do this only after you have watched paper mode and read the disclaimer.
    - optionally `"LIVE_ONLY": true` to skip paper simulations (this is how the reference live install runs)
 3. In Tickwise, press **Stop** and then **Start**. If the engine refuses, it writes the reason to `LIVE_REFUSED.txt`.
 
+### Polymarket US
+
+Tickwise also trades on **Polymarket US** (polymarket.us), the CFTC-regulated US exchange. Pick it in **Settings → Exchange → Polymarket US** (or when the setup dialog asks, or `setup.ps1 -Venue us` / `setup.sh --venue us`). That sets `"VENUE": "us"` in config.json; restart the trader to apply.
+
+What you need:
+
+1. A Polymarket US account with identity verification complete (sign up in the Polymarket US app).
+2. An API key from **polymarket.us/developer**: a **Key ID** and a **Secret Key** (shown only once).
+3. In Tickwise's **Vault** tab, the **Polymarket US** card: paste both values (labels optional, any order, or pick a file) and click **Verify & save**. Tickwise checks the key with a read-only account-balance call before saving it to `live\poly_us.txt` (old key backed up, encrypted).
+4. Fund your Polymarket US account in the app. For live mode, follow [Going live](#going-live-real-money); the wallet balance is your Polymarket US buying power.
+
+What is the same: the model, the entry rule, the bet sizing (minimum-size bets until $200, then 5%), the 30¢ floor, the guard, paper mode, the desktop and web dashboards, and the Mac and Windows installers.
+
+What is different on Polymarket US (exchange rules, not Tickwise choices):
+
+| | Polymarket (international) | Polymarket US |
+|---|---|---|
+| Coins with 5-minute Up/Down markets | BTC, ETH, SOL, XRP, DOGE, BNB, HYPE | BTC, ETH, SOL, XRP |
+| Who can trade | Not US residents (geoblocked) | Verified US residents; no VPN |
+| Credentials | Wallet private key (+ optional API key) | API Key ID + Secret Key (Ed25519) |
+| Order book feed | Public websocket | Public REST order book (the US websocket needs an API key), polled about 3 times a second |
+| Taker fee | Per-market fee rate | 0.0695 × contracts × p × (1−p), before Polymarket US's taker rebate. Tickwise prices edge with the full 0.0695 (`US_FEE_RATE` in config.json, optional) |
+| Settlement | Chainlink price feed; claim/redeem winnings | CF Benchmarks BRTI index; winnings credited to cash automatically |
+| Order limits | 5-share / $1 minimum | Tickwise keeps the same 5-share / $1 minimum bet; orders slower than about 5 s are rejected by the exchange |
+
+Live trading on Polymarket US has been tested with read-only API calls and paper mode on live US market data; the first real US order should be watched.
+
 ### VPN / geoblock
+
+Applies to Polymarket international only. Polymarket US needs no VPN (and `VENUE=us` skips the polymarket.com geoblock check).
+
 
 Polymarket blocks trading from some countries, including the US. The engine checks `https://polymarket.com/api/geoblock` before each start and waits while you are blocked. Follow Polymarket's terms and your local laws. Tickwise does not provide a VPN.
 

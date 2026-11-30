@@ -1,11 +1,11 @@
 #!/bin/bash
 # Tickwise engine setup for macOS: creates the Python 3.12 venv, installs dependencies, writes config.json
 # (PAPER mode) and registers launchd agents (com.tickwise.polypaperlive = watchdog.sh, com.tickwise.voice).
-# Safe to re-run. Usage: setup.sh [--no-task] [--no-pause]
+# Safe to re-run. Usage: setup.sh [--no-task] [--no-pause] [--venue us|international]
 set -u
 d="$(cd "$(dirname "$0")" && pwd)"; cd "$d"
-NOTASK=0; NOPAUSE=0
-for a in "$@"; do case "$a" in --no-task) NOTASK=1;; --no-pause) NOPAUSE=1;; esac; done
+NOTASK=0; NOPAUSE=0; VENUE=""; prev=""
+for a in "$@"; do case "$a" in --no-task) NOTASK=1;; --no-pause) NOPAUSE=1;; --venue=*) VENUE="${a#--venue=}";; esac; [ "$prev" = "--venue" ] && VENUE="$a"; prev="$a"; done
 pause() { [ "$NOPAUSE" = 1 ] || { echo; read -r -p "Press Enter to close" _; }; }
 fail() { echo "ERROR: $*" >&2; pause; exit 1; }
 echo "Tickwise engine setup in $d"
@@ -33,6 +33,9 @@ echo "Installing dependencies (this can take a few minutes)..."
 "$d/venv/bin/python" -m pip install -r "$d/requirements.txt" --quiet || fail "installing requirements failed"
 "$d/venv/bin/python" -m pip install edge-tts --quiet || echo "warning: edge-tts not installed (voice announcements off)"
 [ -f "$d/config.json" ] || { cp "$d/config.example.json" "$d/config.json"; echo "Wrote config.json (MODE=paper)."; }
+case "$VENUE" in us|international)   # --venue us = Polymarket US (polymarket.us), international = polymarket.com
+  "$d/venv/bin/python" -c "import json,sys;p=sys.argv[1];c=json.load(open(p,encoding='utf-8-sig'));c['VENUE']=sys.argv[2];json.dump(c,open(p,'w'),indent=2)" "$d/config.json" "$VENUE" && echo "Exchange set: VENUE=$VENUE";;
+esac
 mkdir -p "$d/live"; chmod 700 "$d/live"
 if [ "$NOTASK" = 0 ]; then
   LA="$HOME/Library/LaunchAgents"; mkdir -p "$LA"

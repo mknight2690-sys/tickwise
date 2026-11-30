@@ -6,7 +6,10 @@ py="$d/venv/bin/python"
 export SSL_CERT_FILE="$("$py" -c 'import certifi;print(certifi.where())' 2>/dev/null)"
 L() { echo "$(date '+%Y-%m-%d %H:%M:%S') watchdog: $*" >> "$d/watchdog.log"; }
 in_zone() { local into=$(( $(date +%s) % 300 )); [ $into -ge 215 ] && [ $into -le 288 ]; }
-geo_ok() { local j; j=$(curl -s -m 8 https://polymarket.com/api/geoblock) || return 1; echo "$j" | grep -Eq '"blocked"[[:space:]]*:[[:space:]]*false'; }
+venue_us() { grep -Eiq '"VENUE"[[:space:]]*:[[:space:]]*"[[:space:]]*(us|usa|polymarket[ .]us)[[:space:]]*"' "$d/config.json" 2>/dev/null; }
+# Polymarket US (VENUE=us): no polymarket.com geoblock and no VPN - just wait until the US exchange is reachable.
+geo_ok() { local j; if venue_us; then curl -sf -m 8 -o /dev/null 'https://gateway.polymarket.us/v1/markets?limit=1'; return; fi
+  j=$(curl -s -m 8 https://polymarket.com/api/geoblock) || return 1; echo "$j" | grep -Eq '"blocked"[[:space:]]*:[[:space:]]*false'; }
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
 start_engine() {
   local n=0

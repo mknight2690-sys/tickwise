@@ -8,7 +8,12 @@ function In-SignalZone {
   # tau = 300-into; signal zone is 15 <= tau <= 80  =>  220 <= into <= 285
   return ($into -ge 215 -and $into -le 288)
 }
+function Venue-US {
+  try { return ([string]((Get-Content "$d\config.json" -Raw | ConvertFrom-Json).VENUE) -match '^(?i)\s*(us|usa|polymarket[ .]us)\s*$') } catch { return $false }
+}
 function Geo-OK {
+  # Polymarket US (VENUE=us): no polymarket.com geoblock and no VPN - just wait until the US exchange is reachable.
+  if (Venue-US) { try { $null = Invoke-RestMethod -Uri 'https://gateway.polymarket.us/v1/markets?limit=1' -TimeoutSec 8; return $true } catch { return $false } }
   try { $g = Invoke-RestMethod -Uri 'https://polymarket.com/api/geoblock' -TimeoutSec 8; return (-not $g.blocked) } catch { return $false }
 }
 function Start-Engine {

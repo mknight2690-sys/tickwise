@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tickwise: automated trader for Polymarket 5-minute crypto markets</title>
-<meta name="description" content="Tickwise trades Polymarket's 5-minute crypto markets on autopilot, with proprietary, risk-managed sizing. For Windows 11 and macOS.">
+<meta name="description" content="Tickwise trades Polymarket's 5-minute crypto markets on autopilot, with proprietary, risk-managed sizing. Works with Polymarket and Polymarket US. For Windows 11 and macOS.">
 <link rel="icon" href="icon.png">
 <meta property="og:title" content="Tickwise: Polymarket 5-minute crypto trader">
-<meta property="og:description" content="Automated trading for Polymarket's 5-minute crypto markets, with proprietary, risk-managed sizing. For Windows 11 and macOS.">
+<meta property="og:description" content="Automated trading for Polymarket's 5-minute crypto markets, with proprietary, risk-managed sizing. Works with Polymarket and Polymarket US. For Windows 11 and macOS.">
 <meta property="og:image" content="icon.png">
 <style>
 :root{--bg:#0b0f17;--bg2:#101726;--card:#131c2e;--line:#22304a;--txt:#e7ecf5;--mut:#93a1b8;--acc:#33d69f;--acc2:#4aa8ff;--warn:#ffb547;--bad:#ff6b6b}
@@ -96,9 +96,9 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
 
 <header class="hero"><div class="wrap grid">
   <div>
-    <div class="pill"><b>v1.0.7</b> · free download for Windows 11 and macOS</div>
+    <div class="pill"><b>v1.0.8</b> · now with Polymarket US · free download for Windows 11 and macOS</div>
     <h1>Polymarket's 5-minute crypto markets, <span>traded on autopilot.</span></h1>
-    <p class="lead">Tickwise trades Polymarket's 5-minute crypto markets for you, around the clock. A proprietary model picks its spots, and risk-managed sizing keeps every bet in proportion to your wallet.</p>
+    <p class="lead">Tickwise trades Polymarket's 5-minute crypto markets for you, around the clock. A proprietary model picks its spots, and risk-managed sizing keeps every bet in proportion to your wallet. Works with <b>Polymarket</b> and <b>Polymarket US</b>.</p>
     <div class="cta">
       <a class="btn primary" id="dl-hero" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/TickwiseSetup.exe" download="TickwiseSetup.exe">⬇ Download for Windows 11</a>
       <a class="btn primary mac" id="dl-hero-mac" href="https://github.com/mknight2690-sys/tickwise/releases/latest/download/Tickwise.dmg" download="Tickwise.dmg">⬇ Download for Mac</a>
@@ -119,7 +119,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
     <p class="small" style="margin-top:14px">Starts in paper mode, so you can watch it work before any real money is involved. Not financial advice.</p>
   </div>
   <div class="panel" aria-label="What Tickwise does">
-    <div class="row"><span class="small">Markets</span><span class="small">Polymarket 5-minute crypto</span></div>
+    <div class="row"><span class="small">Markets</span><span class="small">Polymarket &amp; Polymarket US, 5-minute crypto</span></div>
     <div class="row"><span>Trade selection</span><b>proprietary model</b></div>
     <div class="row"><span>Bet sizing</span><b>risk-managed</b></div>
     <div class="row"><span>Order execution</span><b style="color:var(--acc)">automated, low-latency</b></div>
@@ -143,7 +143,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
   <p class="sub">The trading engine, a watchdog that keeps it running, and a control panel, all in one install.</p>
   <div class="cards">
     <div class="card"><div class="ico">📊</div><h3>Live dashboard</h3><p>Shows wallet balance, open bets, win rate and engine health, with a live heartbeat.</p></div>
-    <div class="card"><div class="ico">🔐</div><h3>Vault tab</h3><p>You add your Polymarket private key inside the app (API key optional); your trading wallet is found automatically. Keys are checked with Polymarket, stored with locked-down permissions and never shown again.</p></div>
+    <div class="card"><div class="ico">🔐</div><h3>Vault tab</h3><p>You add your Polymarket private key inside the app (API key optional; your trading wallet is found automatically), or your Polymarket US API key. Keys are checked with Polymarket, stored with locked-down permissions and never shown again.</p></div>
     <div class="card"><div class="ico">🧪</div><h3>Paper mode first</h3><p>It simulates every trade with no real money until you choose to go live.</p></div>
     <div class="card"><div class="ico">🛡️</div><h3>Risk-managed sizing</h3><p>Proprietary, risk-managed sizing keeps each bet in proportion to your wallet, and live mode stays off until you confirm it in writing.</p></div>
     <div class="card"><div class="ico">🔁</div><h3>Self-healing watchdog</h3><p>It restarts the engine if it stops and waits out connection or geoblock drops.</p></div>
@@ -168,7 +168,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
   <p class="sub"><b>Windows 11 or macOS 11+</b> (Windows 10 is not supported). Tickwise installs everything it needs for you.</p>
   <div class="steps">
     <div class="step"><h3>Install</h3><p><b>Windows:</b> run the installer (Start Menu and desktop shortcuts, uninstaller). <b>Mac:</b> drag Tickwise to Applications, then right-click it → <i>Open</i> the first time (macOS 15+: <i>System Settings → Privacy &amp; Security → Open Anyway</i>).</p></div>
-    <div class="step"><h3>Set up the engine</h3><p>On first launch, click <b>Set up now</b>. Tickwise installs its engine and starts in paper mode.</p></div>
+    <div class="step"><h3>Set up the engine</h3><p>On first launch, choose <b>Polymarket</b> or <b>Polymarket US</b>. Tickwise installs its engine and starts in paper mode. You can switch exchange later in Settings.</p></div>
     <div class="step"><h3>Open the Vault tab</h3><p>In the <b>Vault</b> tab, load a text file with your private key, API key, secret and passphrase, or paste each into its own field, then click <b>Verify &amp; save</b>. <a href="#keys">Details</a>.</p></div>
     <div class="step"><h3>Watch, then go live</h3><p>Press <b>Start</b> and watch paper trades. Switch to live only when you're ready.</p></div>
   </div>
@@ -176,7 +176,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
 
 <section id="keys"><div class="wrap">
   <h2>Set up your keys</h2>
-  <p class="sub">Tickwise needs four things from Polymarket: your <b>private key</b>, <b>API key</b>, <b>secret</b> and <b>passphrase</b>. You never type a wallet address; Tickwise works it out from the private key. Open the app and go to the <b>Vault</b> tab, then use either option.</p>
+  <p class="sub">Tickwise needs four things from Polymarket: your <b>private key</b>, <b>API key</b>, <b>secret</b> and <b>passphrase</b>. You never type a wallet address; Tickwise works it out from the private key. Open the app and go to the <b>Vault</b> tab, then use either option. On <b>Polymarket US</b>, paste the <b>Key ID</b> and <b>Secret Key</b> from polymarket.us/developer into the Polymarket US card instead.</p>
   <div class="opts">
     <div class="opt"><h3>Option A: load a file</h3><p>Put your private key, API key, secret and passphrase in a text file on your computer. Labels are optional and any order works. In the Vault tab click <b>Choose the file Polymarket gave you</b>, pick the file, check the masked preview, then click <b>Verify &amp; save</b>.</p></div>
     <div class="opt"><h3>Option B: copy-paste</h3><p>Copy each credential and paste it into its own field: <b>Wallet private key</b>, <b>API key</b>, <b>Secret</b>, <b>Passphrase</b>. Then click <b>Verify &amp; save</b>. (API key, secret and passphrase are optional; Tickwise can derive them from the private key.)</p></div>
@@ -193,8 +193,9 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-ra
   <details><summary>Is Tickwise free? Where do I download it?</summary><p>Yes, it is a free download. Use the Download buttons on this page: <b>Windows 11</b> gets <code>TickwiseSetup.exe</code>, <b>Mac</b> gets <code>Tickwise.dmg</code>. You can also see the <a href="https://github.com/mknight2690-sys/tickwise">source on GitHub</a> and the <a href="https://github.com/mknight2690-sys/tickwise/releases/latest">release notes</a>.</p></details>
   <details><summary>Do I need a Polymarket account?</summary><p>Yes. In live mode Tickwise trades from your own Polymarket wallet, which you add in the Vault tab. Paper mode works without one.</p></details>
   <details><summary>Where are my keys stored? Can anyone see them?</summary><p>Only on your computer, with permissions locked to you and an encrypted backup copy. The Vault tab never displays them after saving, and Tickwise only uses them on your computer to sign and authenticate your own Polymarket orders.</p></details>
-  <details><summary>Will it work in my country?</summary><p>Polymarket blocks trading in some countries, including the US. Tickwise checks Polymarket's geoblock status and waits while you're blocked. It is your responsibility to follow Polymarket's terms and your local laws.</p></details>
+  <details><summary>Will it work in my country?</summary><p>Polymarket blocks trading in some countries, including the US. Tickwise checks Polymarket's geoblock status and waits while you're blocked. In the US, choose <b>Polymarket US</b> instead: it needs a verified Polymarket US account, and no VPN. It is your responsibility to follow Polymarket's terms and your local laws.</p></details>
   <details><summary>How much money do I need?</summary><p>Polymarket's minimum order is about $1 plus fees. Tickwise uses proprietary, risk-managed sizing that keeps each bet in proportion to your wallet. Only use money you can afford to lose.</p></details>
+  <details><summary>Does it work with Polymarket US?</summary><p>Yes. Tickwise works with both Polymarket (international) and <b>Polymarket US</b>, the US-regulated exchange, with the same strategy and sizing. Pick the exchange in Settings, then add your Polymarket US API key in the Vault tab. You need a verified Polymarket US account; Polymarket US lists fewer coins than Polymarket international.</p></details>
   <details open><summary>Which computers are supported?</summary><p><b>Windows 11</b> (64-bit) and <b>macOS 11 or later</b> (Apple Silicon and Intel). Tickwise does not work on Windows 10. Linux is not supported.</p></details>
   <details><summary>Why does my Mac say it can’t verify the app?</summary><p>Tickwise for Mac is not notarized by Apple, so Gatekeeper blocks the first launch. Right-click Tickwise in Applications and choose <b>Open</b>, then <b>Open</b> again. On macOS 15 (Sequoia) or later: try to open it once, then go to <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>. You only need to do this once.</p></details>
   <details><summary>Why does Windows warn me about the installer?</summary><p>The installer isn't code-signed yet, so SmartScreen shows a warning. Choose <i>More info → Run anyway</i>.</p></details>

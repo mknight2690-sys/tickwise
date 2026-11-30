@@ -30,7 +30,42 @@
     }, 350);
   }
   ['vPk', 'vKey', 'vSecret', 'vPass'].forEach(i => $(i) && $(i).addEventListener('input', detect));
-  async function refresh() { try { render(await tw.vaultStatus()); } catch (_) {} }
+  async function refresh() { try { const s = await tw.vaultStatus(); render(s); renderUs(s && s.us); } catch (_) {} }
+  // ---- Polymarket US key (API key ID + secret key)
+  let usText = '';
+  function usMsg(t, ok) { const m = $('vUsMsg'); if (m) { m.textContent = t || ''; m.className = 'msg' + (ok ? ' ok' : ''); } }
+  function renderUs(u) {
+    if (!u || !$('vUsStat')) return;
+    const b = $('vUsBadge'); b.textContent = u.verified_ok === true ? 'VERIFIED' : u.verified_ok === false ? 'FAILED' : (u.file ? 'UNCHECKED' : 'NOT SET'); b.className = 'pill ' + (u.verified_ok === true ? 'RUNNING' : u.verified_ok === false ? 'DOWN' : '');
+    $('vUsStat').innerHTML = `Key ID <b>${esc(u.key_id || 'missing')}</b> · secret <b>${esc(u.secret || 'missing')}</b>` + (u.verified_at ? ` · checked ${ago(u.verified_at)}` : '') + (u.saved_at ? `<br>Last replaced: ${ago(u.saved_at)} · takes effect on next engine restart` : '');
+  }
+  function usPayload() { return { text: usText, key_id: $('vUsId').value, secret_key: $('vUsSecret').value }; }
+  function usClear() { usText = ''; $('vUsId').value = ''; $('vUsSecret').value = ''; $('vUsFile').value = ''; $('vUsDetect').textContent = ''; $('vUsFileName').textContent = 'Any .txt / .json / .env - labels optional'; }
+  let usT = null;
+  function usDetect() {
+    clearTimeout(usT);
+    usT = setTimeout(async () => {
+      const p = usPayload(), d = $('vUsDetect'); if (!p.text && !p.key_id && !p.secret_key) { d.textContent = ''; return; }
+      try { const r = await tw.vaultUsDetect(p); if (r) { d.textContent = r.message + (r.problems && r.problems.length ? ' - check: ' + r.problems.join('; ') : ''); d.className = 'msg' + (r.ok ? ' ok' : ''); } } catch (_) {}
+    }, 350);
+  }
+  if ($('vUsCard') && tw.vaultUsSave) {
+    ['vUsId', 'vUsSecret'].forEach(i => $(i).addEventListener('input', usDetect));
+    $('vUsFile').addEventListener('change', e => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      if (f.size > 20000) { usMsg('That file is too big to be a key file.'); return; }
+      const r = new FileReader(); r.onload = () => { usText = String(r.result || ''); $('vUsFileName').textContent = 'Loaded: ' + f.name + ' (not saved yet)'; usMsg(''); usDetect(); }; r.readAsText(f);
+    });
+    $('vUsClear').onclick = () => { usClear(); usMsg(''); };
+    $('vUsVerify').onclick = async () => { const b = $('vUsVerify'); b.disabled = true; usMsg('Checking with Polymarket US…', true); try { const r = await tw.vaultUsVerify(); renderUs(r && r.us); usMsg(r && r.message, r && r.ok); } finally { b.disabled = false; } };
+    $('vUsSave').onclick = async () => {
+      const p = usPayload(); if (!p.text && !p.key_id && !p.secret_key) { usMsg('Paste the API key ID and secret key (or choose a file) first.'); return; }
+      const b = $('vUsSave'); b.disabled = true; usMsg('Verifying with Polymarket US (read-only)…', true);
+      try { const r = await tw.vaultUsSave(p); if (r && r.ok) { usClear(); renderUs(r.us); } usMsg(r && r.message, r && r.ok); }
+      catch (_) { usMsg('Save failed. Nothing changed.'); }
+      finally { b.disabled = false; p.text = p.key_id = p.secret_key = ''; }
+    };
+  } else if ($('vUsCard')) $('vUsCard').style.display = 'none';
   $('vFile').addEventListener('change', e => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
     if (f.size > 20000) { msg('That file is too big to be a credentials file.'); return; }

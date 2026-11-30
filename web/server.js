@@ -60,7 +60,7 @@ const SEC = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'R
   'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'", 'Cache-Control': 'no-store' };
 function send(res, code, body, type, extra) { res.writeHead(code, Object.assign({ 'Content-Type': type || 'application/json' }, SEC, extra || {})); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); }
 function body(req) { return new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e5) req.destroy(); }); req.on('end', () => { try { r(JSON.parse(b || '{}')); } catch (_) { r({}); } }); }); }
-const ALLOW = new Set(['vaultStatus', 'vaultVerify', 'vaultSave', 'vaultDetect', 'windows', 'compare', 'prefs', 'setPrefs', 'status', 'log', 'wallet', 'busy', 'start', 'stop', 'restart', 'task', 'setMode', 'setBankroll', 'setMaxPerWindow']);
+const ALLOW = new Set(['vaultStatus', 'vaultVerify', 'vaultSave', 'vaultDetect', 'vaultUsSave', 'vaultUsDetect', 'vaultUsVerify', 'setVenue', 'windows', 'compare', 'prefs', 'setPrefs', 'status', 'log', 'wallet', 'busy', 'start', 'stop', 'restart', 'task', 'setMode', 'setBankroll', 'setMaxPerWindow']);
 function serveFile(res, f) {
   const p = path.normalize(path.join(PUB, f)); if (!p.startsWith(PUB)) return send(res, 404, { error: 'not found' });
   fs.readFile(p, (e, d) => e ? send(res, 404, { error: 'not found' }) : send(res, 200, d, MIME[path.extname(p)] || 'application/octet-stream'));
@@ -111,7 +111,7 @@ const server = http.createServer(async (req, res) => {
       if (ch === 'openMarket') { const s = String(args[0] || ''); return send(res, 200, { result: /^[a-z0-9]+-updown-5m-\d{9,11}$/.test(s) ? { url: 'https://polymarket.com/event/' + s } : null }); }
       if (['setLogin', 'openDir', 'testNotify'].includes(ch)) return send(res, 200, { result: false });
       if (!ALLOW.has(ch) || !H[ch]) return send(res, 404, { error: 'unknown call' });
-      if (['start', 'stop', 'restart', 'task', 'setMode', 'setBankroll', 'setMaxPerWindow'].includes(ch)) log('action', ch, JSON.stringify(args), ip);
+      if (['start', 'stop', 'restart', 'task', 'setMode', 'setVenue', 'setBankroll', 'setMaxPerWindow'].includes(ch)) log('action', ch, JSON.stringify(args), ip);
       const r = await H[ch](null, ...args); return send(res, 200, { result: r === undefined ? null : r });
     }
     if (req.method === 'GET') return serveFile(res, p === '/' ? 'index.html' : p.slice(1));

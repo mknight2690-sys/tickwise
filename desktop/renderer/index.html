@@ -112,12 +112,24 @@
     <div class="msg" id="vMsg"></div>
     <p class="muted small">Saving first checks the new credentials with Polymarket (read-only). If they pass, the old file is backed up (encrypted), the new one is written with locked-down permissions, and the engine switches on its next restart outside the 15-80 s entry zone.</p>
   </div>
+  <div class="glass vault" id="vUsCard">
+    <div class="sh2"><span class="lbl">Polymarket US <small class="muted">polymarket.us · API key ID + secret key</small></span><span id="vUsBadge" class="pill">…</span></div>
+    <div class="vstat" id="vUsStat">Loading…</div>
+    <p class="muted small">Used when Settings → Exchange is <b>Polymarket US</b>. Create the key at polymarket.us/developer (needs a verified Polymarket US account). The secret is shown only once: paste it here.</p>
+    <label class="vfile"><input type="file" id="vUsFile" accept=".json,.txt,.env,text/plain,application/json"><span>Choose a file with the key</span><small id="vUsFileName" class="muted">Any .txt / .json / .env - labels optional</small></label>
+    <input class="vin" id="vUsId" type="password" autocomplete="off" spellcheck="false" placeholder="API key ID (looks like 1a2b3c4d-…)">
+    <input class="vin" id="vUsSecret" type="password" autocomplete="off" spellcheck="false" placeholder="Secret key (or paste both values in either box)">
+    <div class="vrow"><button class="btn go" id="vUsSave">Verify &amp; save</button><button class="btn sm" id="vUsVerify">Verify current</button><button class="btn ghost" id="vUsClear">Clear</button></div>
+    <div class="msg" id="vUsDetect"></div>
+    <div class="msg" id="vUsMsg"></div>
+  </div>
   </div>
 </section>
 <section id="v-set" class="view">
   <div class="grid g-two">
   <div class="glass settings">
     <div class="sh2"><span class="lbl">Trading</span></div>
+    <div class="srow"><div><b>Exchange</b><p class="muted">Edits only <code>VENUE</code> in config.json. <b>Polymarket</b> = polymarket.com (international). <b>Polymarket US</b> = polymarket.us (verified US accounts, no VPN, BTC/ETH/SOL/XRP). Same strategy and sizing. Restart to apply.</p></div><div class="seg" style="flex-shrink:0;white-space:nowrap"><button id="vnIntl" title="polymarket.com">Polymarket</button><button id="vnUs" title="polymarket.us">Polymarket US</button></div></div>
     <div class="srow"><div><b>Trading mode</b><p class="muted">Edits only <code>MODE</code> in config.json. Live asks for confirmation. Restart to apply.</p></div><div class="seg"><button id="mPaper">Paper</button><button id="mLive">Live</button></div></div>
     <div class="srow"><div><b>Bankroll (USD)</b><p class="muted"><code>LIVE_BANKROLL</code> is set from the live wallet on each start. Trades until balance &lt; min order (5 shares / $1 + fees). No cash-fraction halt.</p></div><div class="inl"><input id="bank" type="number" min="0" step="0.5"><button id="saveBank" class="btn ghost">Save</button></div></div>
     <div class="srow"><div><b>Max live positions per 5-min window</b><p class="muted"><code>MAX_LIVE_PER_WINDOW</code> - 0 = unlimited. Applies on restart.</p></div><div class="inl"><input id="maxw" type="number" min="0" max="50" step="1"><button id="saveMaxw" class="btn ghost">Save</button></div></div>

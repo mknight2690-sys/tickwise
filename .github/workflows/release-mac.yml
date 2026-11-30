@@ -54,6 +54,20 @@ jobs:
           tail -n 25 ~/PolyPaperLive/engine.log || true
           rm -f ~/PolyPaperLive/heartbeat.json ~/PolyPaperLive/engine.pid
 
+      - name: Adapter unit tests (international + Polymarket US; offline + live read-only)
+        env:
+          TW_NET: '1'
+        run: |
+          cd engine && ~/PolyPaperLive/venv/bin/python -m unittest discover -s tests -v
+
+      - name: Paper mode on Polymarket US against live market data (100 s, no keys, no orders)
+        run: |
+          cd engine && ~/PolyPaperLive/venv/bin/python tests/us_paper_check.py --venue us --secs 100
+
+      - name: Switch the installed engine to Polymarket US (VENUE=us) for the app end-to-end
+        run: |
+          ~/PolyPaperLive/venv/bin/python -c "import json,os;p=os.path.expanduser('~/PolyPaperLive/config.json');c=json.load(open(p));c['VENUE']='us';json.dump(c,open(p,'w'),indent=2);print('VENUE', c['VENUE'])"
+
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -83,6 +97,8 @@ jobs:
           launchctl print gui/$(id -u)/com.tickwise.polypaperlive | head -20 || true
           pgrep -fl watchdog.sh || true
           tail -n 10 ~/PolyPaperLive/watchdog.log || true
+          cat ~/PolyPaperLive/heartbeat.json || true
+          grep -v "binance ws" ~/PolyPaperLive/engine.log | tail -n 15 || true
           bash ~/PolyPaperLive/stop.sh || true
 
       - name: Make Tickwise.dmg

@@ -1,6 +1,6 @@
 # Tickwise engine setup: creates the Python venv, installs dependencies, writes config.json (PAPER mode)
 # and registers the "PolyPaperLive" logon task that runs watchdog.ps1. Safe to re-run.
-param([switch]$NoPause, [switch]$NoTask)
+param([switch]$NoPause, [switch]$NoTask, [ValidateSet('', 'international', 'us')][string]$Venue = '')
 $ErrorActionPreference = 'Stop'
 $d = $PSScriptRoot; Set-Location $d
 Write-Host "Tickwise engine setup in $d" -ForegroundColor Cyan
@@ -32,6 +32,10 @@ Write-Host "Installing dependencies (this can take a few minutes)..."
 & "$d\venv\Scripts\python.exe" -m pip install -r "$d\requirements.txt" --quiet
 & "$d\venv\Scripts\python.exe" -m pip install edge-tts --quiet
 if (-not (Test-Path "$d\config.json")) { Copy-Item "$d\config.example.json" "$d\config.json"; Write-Host "Wrote config.json (MODE=paper)." }
+if ($Venue) {  # -Venue us = Polymarket US (polymarket.us), -Venue international = polymarket.com
+  & "$d\venv\Scripts\python.exe" -c "import json,sys;p=sys.argv[1];c=json.load(open(p,encoding='utf-8-sig'));c['VENUE']=sys.argv[2];json.dump(c,open(p,'w'),indent=2)" "$d\config.json" $Venue
+  Write-Host "Exchange set: VENUE=$Venue"
+}
 New-Item -ItemType Directory -Force "$d\live" | Out-Null
 if (-not $NoTask) {
 $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$d\watchdog.ps1`""

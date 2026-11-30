@@ -235,8 +235,61 @@ def status():
                 pending_restart=bool(st.get('saved_at') and st.get('saved_at', 0) > st.get('engine_start_seen', 0)),
                 backups=len([f for f in os.listdir(BACKUPS)]) if os.path.isdir(BACKUPS) else 0, dpapi=os.path.exists(os.path.join(LIVE, 'vault.dpapi')) or os.path.exists(os.path.join(LIVE, 'vault.enc')))
 
+# ---------------- Polymarket US (polymarket.us) credentials: API key ID + Ed25519 secret key, kept in live/poly_us.txt
+def us_status():
+    import venue_us
+    c = venue_us.load_creds(); st = read_status().get('us', {})
+    return dict(file=bool(c.get('_file')), key_id=m4(c.get('KEY_ID', '')), secret='set' if c.get('SECRET_KEY') else 'missing',
+                verified_ok=st.get('verified_ok'), verified_at=st.get('verified_at'), saved_at=st.get('saved_at'))
+
+def us_got(req):
+    import venue_us
+    got = venue_us.parse_text(req.get('text', ''))
+    for f in ('key_id', 'secret_key'):
+        v = clean(req.get(f) or '')
+        if v:
+            sub = venue_us.parse_text(v)
+            got[f] = sub.get(f) or v
+    return got
+
+def us_cmd(cmd):
+    import venue_us
+    if cmd == 'us-status': s = status(); s['us'] = us_status(); out(s)
+    if cmd == 'us-verify':
+        c = venue_us.load_creds()
+        if not (c.get('KEY_ID') and c.get('SECRET_KEY')): out(dict(ok=False, message='No Polymarket US key saved yet', us=us_status()))
+        ok, msg = venue_us.verify(c['KEY_ID'], c['SECRET_KEY'])
+        st = read_status(); u = st.get('us', {}); u.update(verified_ok=ok, verified_at=time.time()); st['us'] = u; write_status(st)
+        out(dict(ok=ok, message=('Polymarket US key ' + msg) if ok else msg, us=us_status()))
+    try: req = json.loads(sys.stdin.read() or '{}')
+    except Exception: out(dict(ok=False, message='bad request'))
+    got = us_got(req); errs = venue_us.plausible(got.get('key_id'), got.get('secret_key'))
+    names = {'key_id': 'US API key ID', 'secret_key': 'US secret key'}
+    if cmd == 'us-detect':
+        parts = [f"{names[k]} {m4(got[k])}" for k in ('key_id', 'secret_key') if got.get(k)]
+        out(dict(ok=bool(got) and not errs, detected={k: m4(v) for k, v in got.items()}, message=('Detected: ' + ', '.join(parts)) if parts else 'Nothing recognised yet', problems=errs))
+    if cmd == 'us-save':
+        missing = [names[k] for k in ('key_id', 'secret_key') if not got.get(k)]
+        if missing: out(dict(ok=False, message='Missing: ' + ', '.join(missing)))
+        if errs: out(dict(ok=False, message='; '.join(errs)))
+        ok, msg = venue_us.verify(got['key_id'], got['secret_key'])
+        if not ok: out(dict(ok=False, message=msg + ' Nothing was changed.'))
+        path = venue_us.CRED_FILE
+        os.makedirs(BACKUPS, exist_ok=True); restrict(BACKUPS)
+        old = open(path, 'rb').read() if os.path.exists(path) else b''
+        if old:
+            try: enc, ext = protect(old)
+            except Exception: out(dict(ok=False, message='Could not encrypt a backup of the current US key. Nothing was changed.'))
+            bp = os.path.join(BACKUPS, f"poly_us.{time.strftime('%Y%m%d_%H%M%S')}.{ext}"); open(bp, 'wb').write(enc); restrict(bp)
+        os.makedirs(LIVE, exist_ok=True)
+        tmp = path + '.new'; open(tmp, 'w', encoding='utf-8', newline='\n').write(f"KEY_ID={got['key_id']}\nSECRET_KEY={got['secret_key']}\n"); restrict(tmp); os.replace(tmp, path); restrict(path)
+        st = read_status(); st['us'] = dict(saved_at=time.time(), verified_ok=True, verified_at=time.time()); write_status(st)
+        out(dict(ok=True, message='Polymarket US key saved and verified. Old key backed up (encrypted). The engine uses it on its next restart.', us=us_status()))
+    out(dict(ok=False, message='unknown command'))
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'status'
+    if cmd.startswith('us-'): us_cmd(cmd)
     if cmd == 'status': out(status())
     if cmd == 'verify':
         c = live_creds.load(); ok, how = verify(c); st = read_status(); st.update(verified_ok=ok, verified_at=time.time(), verified_how=how if ok else None); write_status(st)
@@ -312,6 +365,11 @@ def main():
                  from_field('key', fad) == {'funder': fad},
                  len(from_field('key', 'PRIVATE_KEY=' + fpk + '\nFUNDER=' + fad + '\n' + samples[2])) == 5,
                  sorted(parse_text('API Key: 11111111-2222-3333-4444-555555555555\r\n\r\nSecret: c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0cw==\r\n\r\nPassphrase: ' + 'a' * 64 + '\r\n')) == ['key', 'passphrase', 'secret']]
+        import venue_us, base64 as _b
+        fid = '11111111-2222-3333-4444-555555555555'; fsk = _b.b64encode(bytes(range(64))).decode()
+        us_samples = [f'Key ID: {fid}\nSecret Key: {fsk}', f'{{"keyId":"{fid}","secretKey":"{fsk}"}}', f'{fsk}\n{fid}', f'KEY_ID={fid}\nSECRET_KEY={fsk}']
+        extra += [venue_us.parse_text(x) == {'key_id': fid, 'secret_key': fsk} for x in us_samples]
+        extra += [not venue_us.plausible(fid, fsk), bool(venue_us.plausible('nope', 'short'))]
         out(dict(ok=all(len(parse_text(s)) == 3 and not plausible(parse_text(s)) for s in samples) and all(extra), n=[len(parse_text(s)) for s in samples], extra=extra))
     out(dict(ok=False, message='unknown command'))
 if __name__ == '__main__': main()

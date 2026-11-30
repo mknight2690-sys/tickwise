@@ -5,7 +5,15 @@ import sys, os, json, time, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import live_creds
 
+def venue():
+    try: v = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json"), encoding="utf-8-sig")).get("VENUE")
+    except Exception: v = None
+    return "us" if str(v or "").strip().lower() in ("us", "polymarket us", "polymarket.us", "usa") else "international"
+
 def run(creds_file=None, out=None):
+    if venue() == "us":
+        import venue_us
+        return venue_us.preflight(out)
     r = dict(ts=time.time(), ok=False, steps={})
     c = live_creds.load(creds_file); S = r["steps"]
     S["creds_file"] = bool(c["_file"]); S["has_private_key"] = bool(c.get("PRIVATE_KEY")); S["has_funder"] = bool(c.get("FUNDER"))

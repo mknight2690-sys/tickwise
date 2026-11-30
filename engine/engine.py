@@ -31,6 +31,7 @@ S.headers.update({"User-Agent": "pm-paper-live/1.0", "Connection": "keep-alive",
 now = time.time
 TICK = threading.Event()
 BOOK = None  # set in main()
+VENUE = ["international"]   # "international" (polymarket.com) or "us" (polymarket.us) - set in main() from config VENUE
 def kick(*_a, **_k):
     TICK.set()
 def prewarm_http():
@@ -872,6 +873,10 @@ def redeem_pass(ex):
         if led.mode != "live": continue
         q = led.st.get("redeem", [])
         if not q: continue
+        if getattr(ex, "auto_settles", False):   # Polymarket US credits winnings to cash at settlement: nothing to redeem
+            for it in list(q):
+                if now() >= it["end"] + 45: led.emit(dict(type="auto_settled", cid=it["cid"])); q.remove(it)
+            led.save(); continue
         try: red = {r["cid"] for r in ex.redeemable_cids()}
         except Exception as e: log(f"redeem list err {type(e).__name__}"); continue
         for it in list(q):
@@ -946,7 +951,7 @@ def heartbeat(nev, nloop, live_exec=None, wallet=None, state="running"):
     if live_exec is not None:
         st = live_exec.latency_stats()
         if st: hb["post_ms"] = st
-    hb["sizing"] = _SIZING[0]; hb["min_bet_below"] = (CFG or {}).get("MIN_BET_BELOW_EQUITY"); hb["min_entry_price"] = MIN_ENTRY_PX[0]; hb["fade_opp_ask_max"] = FADE_OPP_ASK[0]; hb["longshot_min_px"] = LONGSHOT_PX[0]; hb["near_strike_min_bp"] = NEAR_STRIKE_BP[0]; hb["guard"] = dict(active=GUARD_ST.get("active"), peak=GUARD_ST.get("peak"), streak=GUARD_ST.get("streak"), reason=GUARD_ST.get("reason"))
+    hb["venue"] = VENUE[0]; hb["sizing"] = _SIZING[0]; hb["min_bet_below"] = (CFG or {}).get("MIN_BET_BELOW_EQUITY"); hb["min_entry_price"] = MIN_ENTRY_PX[0]; hb["fade_opp_ask_max"] = FADE_OPP_ASK[0]; hb["longshot_min_px"] = LONGSHOT_PX[0]; hb["near_strike_min_bp"] = NEAR_STRIKE_BP[0]; hb["guard"] = dict(active=GUARD_ST.get("active"), peak=GUARD_ST.get("peak"), streak=GUARD_ST.get("streak"), reason=GUARD_ST.get("reason"))
     if wallet is not None:
         try:
             hb["wallet_pusd"] = float(wallet)
@@ -1005,6 +1010,23 @@ def live_gate(cfg):
         log(f"live_gate: using wallet pUSD {bal:.6f} as bankroll (config had {prev}; config file left unchanged)")
     return True, "ok", var
 
+def set_venue(v, us_fee_rate=None):
+    """Swap ONLY the exchange adapter (markets, books, settlement, executor). Strategy/sizing/entry logic is untouched."""
+    global market, books, resolution, prewarm_http
+    v = "us" if str(v or "").strip().lower() in ("us", "polymarket us", "polymarket.us", "usa") else "international"
+    VENUE[0] = v
+    if v == "us":
+        import venue_us
+        if us_fee_rate is not None: venue_us.FEE_RATE = float(us_fee_rate)
+        for a in [a for a in ASSETS if a not in venue_us.US_ASSETS]: ASSETS.pop(a)
+        market, books, resolution = venue_us.market, venue_us.books, venue_us.resolution
+        def prewarm_http():
+            for url in (venue_us.GATEWAY + "/v1/markets?limit=1", "https://api.exchange.coinbase.com/products/BTC-USD/ticker"):
+                try: S.get(url, timeout=4)
+                except Exception: pass
+    log(f"VENUE={v} ({'polymarket.us' if v == 'us' else 'polymarket.com'}) assets={','.join(ASSETS)}")
+    return v
+
 def main():
     global PAPER_EXEC
     os.nice(19) if hasattr(os, "nice") else None
@@ -1025,6 +1047,7 @@ def main():
     log(f"CONFIG loaded: LONGSHOT_MIN_PX={LONGSHOT_PX[0]:.2f} NEAR_STRIKE_MIN_BP={NEAR_STRIKE_BP[0]:.2f} (reduce-to-minimum only, never skip)")
     log(f"CONFIG loaded: FADE_OPP_ASK_MAX={FADE_OPP_ASK[0]:.2f}")
     log(f"CONFIG loaded: MIN_BET_BELOW_EQUITY={cfg.get('MIN_BET_BELOW_EQUITY')} MIN_ENTRY_PRICE={MIN_ENTRY_PX[0]:.2f} TRADE_UNTIL_MIN_ORDER={cfg.get('TRADE_UNTIL_MIN_ORDER')} CASH_HALT={cfg.get('CASH_HALT')} HALT_FRAC={cfg.get('HALT_FRAC')} executor=concurrent-post+deferred-ghost presign=tau<=100")
+    set_venue(cfg.get("VENUE"), cfg.get("US_FEE_RATE"))
     PAPER_EXEC = executors.PaperExecutor(books, LAT_RANGE)
     live_exec = None
     if cfg["MODE"] == "live":
@@ -1032,8 +1055,12 @@ def main():
         if not ok:
             open(f"{BASE}/LIVE_REFUSED.txt", "w").write(f"{time.strftime('%F %T')} live refused: {why}\nSet config.json MODE=paper (or fix) and delete this file to restart.\n")
             log(f"LIVE REFUSED: {why}"); sys.exit(3)
-        import live_creds
-        live_exec = executors.LiveExecutor(live_creds.load(), books_fn=books)
+        if VENUE[0] == "us":
+            import venue_us
+            live_exec = venue_us.USExecutor(venue_us.load_creds(), books_fn=books)
+        else:
+            import live_creds
+            live_exec = executors.LiveExecutor(live_creds.load(), books_fn=books)
         log(f"LIVE MODE enabled: variant {var} bankroll {cfg['LIVE_BANKROLL']}")
     if not cfg.get("LIVE_ONLY"):
         for n in VARIANTS: LEDG[n] = Ledger(n, n, PAPER_EXEC)
@@ -1052,8 +1079,9 @@ def main():
             write_json(op, out)
     log(f"engine start pid {os.getpid()} version {VERSION} MODE={cfg['MODE']} MAX_LIVE_PER_WINDOW={int(cfg.get('MAX_LIVE_PER_WINDOW') or 0)} ledgers={list(LEDG)}  (paper ledgers: public endpoints only)")
     global BOOK
-    BOOK = feeds.BookHub(rest_fn=None, on_tick=kick)
-    BOOK.start()
+    if VENUE[0] != "us":
+        BOOK = feeds.BookHub(rest_fn=None, on_tick=kick)
+        BOOK.start()
     prewarm_http()
     SPOT.start(); time.sleep(1)
     prewarm_http()
@@ -1118,7 +1146,7 @@ def main():
                 try:
                     import criterion; criterion.run()
                 except Exception as e: log(f"criterion err {e!r}")
-                if os.path.exists(f"{BASE}/live/poly_clob.txt") and cfg["MODE"] != "live":
+                if os.path.exists(f"{BASE}/live/" + ("poly_us.txt" if VENUE[0] == "us" else "poly_clob.txt")) and cfg["MODE"] != "live":
                     try:
                         import preflight; preflight.run(None, f"{BASE}/preflight.json")
                     except Exception as e: log(f"preflight err {type(e).__name__}")
