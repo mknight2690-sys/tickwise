@@ -1,6 +1,7 @@
 # Tickwise engine setup: creates the Python venv, installs dependencies, writes config.json (PAPER mode)
 # and registers the "PolyPaperLive" logon task that runs watchdog.ps1. Safe to re-run.
-param([switch]$NoPause, [switch]$NoTask, [ValidateSet('', 'international', 'us')][string]$Venue = '')
+param([switch]$NoPause, [switch]$NoTask, [string]$Venue = '')
+if ($Venue -and $Venue -notin @('international', 'us')) { throw "-Venue must be 'international' or 'us'" }
 $ErrorActionPreference = 'Stop'
 $d = $PSScriptRoot; Set-Location $d
 Write-Host "Tickwise engine setup in $d" -ForegroundColor Cyan
