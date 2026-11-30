@@ -29,6 +29,36 @@ def dpapi_protect(data: bytes) -> bytes:
     try: return ctypes.string_at(o.pbData, o.cbData)
     finally: ctypes.windll.kernel32.LocalFree(o.pbData)
 
+# ---- macOS / Linux: AES-256-GCM, key kept in the login Keychain (fallback: 0600 key file in the app data folder) ----
+KC_SVC, KC_ACC = 'Tickwise-vault', 'tickwise'
+def _keyfile(): return os.path.join(os.path.expanduser('~'), 'Library', 'Application Support', 'Tickwise', 'vault.key') if sys.platform == 'darwin' else os.path.join(os.path.expanduser('~'), '.config', 'tickwise', 'vault.key')
+def _vault_key():
+    if sys.platform == 'darwin':
+        try:
+            r = subprocess.run(['security', 'find-generic-password', '-s', KC_SVC, '-a', KC_ACC, '-w'], capture_output=True, text=True, timeout=20)
+            if r.returncode == 0 and re.fullmatch(r'[0-9a-f]{64}', r.stdout.strip()): return bytes.fromhex(r.stdout.strip()), 'keychain'
+            k = os.urandom(32)
+            r = subprocess.run(['security', 'add-generic-password', '-U', '-s', KC_SVC, '-a', KC_ACC, '-w', k.hex()], capture_output=True, text=True, timeout=20)
+            if r.returncode == 0: return k, 'keychain'
+        except Exception: pass
+    kf = _keyfile()
+    if os.path.exists(kf): return bytes.fromhex(open(kf).read().strip()), 'keyfile'
+    os.makedirs(os.path.dirname(kf), exist_ok=True); k = os.urandom(32)
+    fd = os.open(kf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f: f.write(k.hex())
+    return k, 'keyfile'
+def aes_protect(data: bytes) -> bytes:
+    from Crypto.Cipher import AES
+    k, _ = _vault_key(); n = os.urandom(12); c = AES.new(k, AES.MODE_GCM, nonce=n); ct, tag = c.encrypt_and_digest(data)
+    return b'TWV1' + n + tag + ct
+def aes_unprotect(blob: bytes) -> bytes:
+    from Crypto.Cipher import AES
+    assert blob[:4] == b'TWV1'; k, _ = _vault_key(); n, tag, ct = blob[4:16], blob[16:32], blob[32:]
+    return AES.new(k, AES.MODE_GCM, nonce=n).decrypt_and_verify(ct, tag)
+def protect(data: bytes):
+    """Encrypt for at-rest backups: DPAPI on Windows ('.dpapi'), AES-GCM with a Keychain key elsewhere ('.enc')."""
+    return (dpapi_protect(data), 'dpapi') if os.name == 'nt' else (aes_protect(data), 'enc')
+
 def restrict(path):
     if os.name == 'nt':
         me = os.environ.get('USERDOMAIN', '') + '\\' + os.environ.get('USERNAME', '') if os.environ.get('USERNAME') else None
@@ -203,7 +233,7 @@ def status():
                 mode='provided' if (k and c.get('API_SECRET') and c.get('API_PASSPHRASE')) else 'derived from wallet key',
                 verified_ok=st.get('verified_ok'), verified_at=st.get('verified_at'), saved_at=st.get('saved_at'), saved_key=st.get('saved_key'),
                 pending_restart=bool(st.get('saved_at') and st.get('saved_at', 0) > st.get('engine_start_seen', 0)),
-                backups=len([f for f in os.listdir(BACKUPS)]) if os.path.isdir(BACKUPS) else 0, dpapi=os.path.exists(os.path.join(LIVE, 'vault.dpapi')))
+                backups=len([f for f in os.listdir(BACKUPS)]) if os.path.isdir(BACKUPS) else 0, dpapi=os.path.exists(os.path.join(LIVE, 'vault.dpapi')) or os.path.exists(os.path.join(LIVE, 'vault.enc')))
 
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'status'
@@ -246,9 +276,9 @@ def main():
         ts = time.strftime('%Y%m%d_%H%M%S')
         old = open(CRED, 'rb').read() if os.path.exists(CRED) else b''
         if old:
-            try: enc = dpapi_protect(old)
-            except Exception: out(dict(ok=False, message='Could not encrypt a backup of the current credentials (DPAPI). Nothing was changed.'))
-            bp = os.path.join(BACKUPS, f'poly_clob.{ts}.dpapi'); open(bp, 'wb').write(enc); restrict(bp)
+            try: enc, ext = protect(old)
+            except Exception: out(dict(ok=False, message='Could not encrypt a backup of the current credentials. Nothing was changed.'))
+            bp = os.path.join(BACKUPS, f'poly_clob.{ts}.{ext}'); open(bp, 'wb').write(enc); restrict(bp)
         lines = old.decode('utf-8-sig').splitlines() if old else []
         want = {}
         if wallet_changed: want.update({'PRIVATE_KEY': c['PRIVATE_KEY'], 'FUNDER': c['FUNDER'], 'SIGNATURE_TYPE': c['SIGNATURE_TYPE']})
@@ -262,10 +292,14 @@ def main():
             if k not in done: new.append(f'{k}={v}')
         os.makedirs(LIVE, exist_ok=True)
         tmp = CRED + '.new'; open(tmp, 'w', encoding='utf-8', newline='\n').write('\n'.join(new) + '\n'); restrict(tmp); os.replace(tmp, CRED); restrict(CRED)
-        try: vp = os.path.join(LIVE, 'vault.dpapi'); open(vp, 'wb').write(dpapi_protect(json.dumps(want).encode())); restrict(vp)
+        try: enc2, ext2 = protect(json.dumps(want).encode()); vp = os.path.join(LIVE, f'vault.{ext2}'); open(vp, 'wb').write(enc2); restrict(vp)
         except Exception: pass
         st = read_status(); st.update(saved_at=time.time(), saved_key=m4(got.get('key') or c.get('API_KEY', '')), verified_ok=True, verified_at=time.time(), verified_how=how); write_status(st)
         s = status(); s.update(ok=True, message=f"Saved and verified ({how}). Old file backed up. The engine switches to them on its next restart (outside the 15-80 s zone)."); out(s)
+    if cmd == 'cryptotest':  # at-rest encryption round trip with a dummy value (no credentials involved)
+        if os.name == 'nt': out(dict(ok=True, backend='dpapi'))
+        blob = aes_protect(b'tickwise-dummy'); ok = aes_unprotect(blob) == b'tickwise-dummy'
+        out(dict(ok=ok, backend=_vault_key()[1]))
     if cmd == 'selftest':  # parser tests with fake values
         samples = ['{"apiKey":"11111111-2222-3333-4444-555555555555","secret":"c2VjcmV0c2VjcmV0c2VjcmV0","passphrase":"abcdefghijkl"}',
                    'API Key: 11111111-2222-3333-4444-555555555555\nSecret: "c2VjcmV0c2VjcmV0c2VjcmV0"\nPassphrase:  abcdefghijkl ',

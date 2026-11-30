@@ -1,0 +1,105 @@
+name: Build macOS app (dmg)
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to attach Tickwise.dmg to (e.g. v1.0.7)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Engine setup on macOS (setup.sh, venv + requirements) into ~/PolyPaperLive
+        run: |
+          mkdir -p ~/PolyPaperLive
+          cp engine/*.py engine/*.sh engine/requirements.txt engine/config.example.json ~/PolyPaperLive/
+          cp -R engine/voice ~/PolyPaperLive/voice
+          bash ~/PolyPaperLive/setup.sh --no-pause
+          ls ~/Library/LaunchAgents/
+          ~/PolyPaperLive/venv/bin/python -m py_compile ~/PolyPaperLive/*.py ~/PolyPaperLive/voice/tw_voice.py
+          ~/PolyPaperLive/venv/bin/python ~/PolyPaperLive/vault.py selftest
+          ~/PolyPaperLive/venv/bin/python ~/PolyPaperLive/vault.py cryptotest
+          ~/PolyPaperLive/venv/bin/python -c "import json;c=json.load(open('$HOME/PolyPaperLive/config.json'));assert c['MODE']=='paper';print('config MODE', c['MODE'])"
+
+      - name: Engine runs on macOS (paper mode, 75 s)
+        run: |
+          cd ~/PolyPaperLive
+          ./venv/bin/python engine.py > /tmp/engine_out.txt 2>&1 &
+          EP=$!
+          sleep 75
+          kill -0 $EP && echo "engine process alive after 75 s"
+          python3 - <<'PY'
+          import json, os, time
+          hb = json.load(open(os.path.expanduser('~/PolyPaperLive/heartbeat.json')))
+          print('heartbeat age %.1fs state=%s loops=%s spot_age=%s' % (time.time() - hb['ts'], hb.get('state'), hb.get('loops'), hb.get('spot_age')))
+          assert time.time() - hb['ts'] < 30, 'stale heartbeat'
+          PY
+          kill $EP; sleep 2
+          tail -n 25 ~/PolyPaperLive/engine.log || true
+          rm -f ~/PolyPaperLive/heartbeat.json ~/PolyPaperLive/engine.pid
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build universal app (arm64 + x64)
+        run: |
+          mkdir -p desktop/engine
+          cp engine/*.py engine/*.ps1 engine/*.sh engine/requirements.txt engine/config.example.json desktop/engine/
+          cp -R engine/voice desktop/engine/voice
+          rm -rf desktop/engine/voice/data desktop/engine/__pycache__
+          cd desktop
+          npm install --no-audit --no-fund
+          npx electron-builder --mac dir --universal --publish never
+          APP="dist/mac-universal/Tickwise.app"
+          ls "$APP/Contents/Resources/engine"
+          lipo -archs "$APP/Contents/MacOS/Tickwise"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --verbose=2 "$APP"
+
+      - name: App end-to-end on macOS (launch app -> Stop -> Start via launchd -> watchdog)
+        continue-on-error: true
+        run: |
+          APP="desktop/dist/mac-universal/Tickwise.app"
+          "$APP/Contents/MacOS/Tickwise" --selftest /tmp/selftest.json > /tmp/app_out.txt 2>&1 &
+          for i in $(seq 1 90); do [ -f /tmp/selftest.json ] && break; sleep 2; done
+          cat /tmp/selftest.json || { echo "no selftest output"; tail -50 /tmp/app_out.txt; }
+          launchctl print gui/$(id -u)/com.tickwise.polypaperlive | head -20 || true
+          pgrep -fl watchdog.sh || true
+          tail -n 10 ~/PolyPaperLive/watchdog.log || true
+          bash ~/PolyPaperLive/stop.sh || true
+
+      - name: Make Tickwise.dmg
+        run: |
+          cd desktop/dist
+          mkdir -p dmgroot && cp -R mac-universal/Tickwise.app dmgroot/ && ln -s /Applications dmgroot/Applications
+          hdiutil create -volname "Tickwise" -srcfolder dmgroot -ov -format UDZO Tickwise.dmg
+          hdiutil verify Tickwise.dmg
+          ls -l Tickwise.dmg
+
+      - name: Attach to release
+        run: |
+          for i in $(seq 1 40); do gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; echo "waiting for release $TAG"; sleep 30; done
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "Tickwise $TAG" --notes "Tickwise $TAG"
+          gh release upload "$TAG" desktop/dist/Tickwise.dmg --clobber -R "$GITHUB_REPOSITORY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tickwise-dmg
+          path: desktop/dist/Tickwise.dmg

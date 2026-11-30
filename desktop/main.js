@@ -56,7 +56,16 @@ function loadSettings() {
 }
 let settings;
 const T = (...p) => path.join(settings.traderDir, ...p);
-const iconPath = () => app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(__dirname, 'build', 'icon.ico');
+const IS_WIN = process.platform === 'win32';
+const ICON = IS_WIN ? 'icon.ico' : 'icon.png';
+const iconPath = () => app.isPackaged ? path.join(process.resourcesPath, ICON) : path.join(__dirname, 'build', ICON);
+// engine venv python: venv\Scripts\python.exe on Windows, venv/bin/python on macOS
+const PY = (...base) => IS_WIN ? path.join(...base, 'venv', 'Scripts', 'python.exe') : path.join(...base, 'venv', 'bin', 'python');
+const LA_LABEL = 'com.tickwise.polypaperlive';
+const LA_PLIST = () => path.join(os.homedir(), 'Library', 'LaunchAgents', LA_LABEL + '.plist');
+function sh(cmd, timeout = 20000) {
+  return new Promise(res => execFile('/bin/bash', ['-c', cmd], { timeout }, (err, out, errout) => res({ ok: !err, code: err ? (err.code ?? 1) : 0, out: String(out || '').trim(), err: scrub(String(errout || (err && err.message) || '')).slice(0, 400) })));
+}
 
 let win = null, tray = null, quitting = false;
 
@@ -80,6 +89,10 @@ function ps(script, timeout = 60000) {
     { windowsHide: true, timeout }, (err, out, errout) => res({ ok: !err, out: String(out || '').trim(), err: scrub(String(errout || (err && err.message) || '')).slice(0, 400) })));
 }
 function runScript(file, timeout = 90000) {
+  if (!IS_WIN) { // macOS: run the .sh twin of the .ps1 script
+    const f = file.replace(/\.ps1$/i, '.sh');
+    return new Promise(res => execFile('/bin/bash', [f], { timeout, cwd: settings.traderDir }, (err, out, errout) => res({ ok: !err, out: scrub(String(out || '')).trim(), err: scrub(String(errout || (err && err.message) || '')).slice(0, 400) })));
+  }
   // powershell -File <script>; the script path (not Tickwise) carries the trader dir
   return new Promise(res => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file],
     { windowsHide: true, timeout, cwd: settings.traderDir }, (err, out, errout) => res({ ok: !err, out: scrub(String(out || '')).trim(), err: scrub(String(errout || (err && err.message) || '')).slice(0, 400) })));
@@ -93,6 +106,13 @@ let _sysBusy = false;
 async function probeSystem() {
   if (_sysBusy) return; _sysBusy = true;
   try {
+  if (!IS_WIN) { // macOS: launchd agent state + watchdog.sh process
+    const uid = process.getuid();
+    const loaded = (await sh(`launchctl print gui/${uid}/${LA_LABEL} >/dev/null 2>&1`)).ok;
+    const wd = (await sh(`pgrep -f ${JSON.stringify(T('watchdog.sh'))} >/dev/null`)).ok;
+    sys = { task: loaded ? (wd ? 'Running' : 'Ready') : (fs.existsSync(LA_PLIST()) ? 'Disabled' : 'missing'), watchdog: wd, ts: Date.now() };
+    return;
+  }
   const r = await ps(`$t = (Get-ScheduledTask -TaskName '${settings.taskName}' -ErrorAction SilentlyContinue).State
 $w = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'watchdog' -and $_.CommandLine -notmatch 'EncodedCommand' }).Count
 @{task=[string]$t; watchdog=($w -gt 0)} | ConvertTo-Json -Compress`, 20000);
@@ -102,7 +122,7 @@ $w = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Obj
 let wallet = { pusd: null, geoblocked: null, ok: null, ts: 0, busy: false, err: null };
 async function probeWallet() {
   if (wallet.busy) return; wallet.busy = true;
-  const py = T('venv', 'Scripts', 'python.exe');
+  const py = PY(settings.traderDir);
   await new Promise(res => execFile(py, [T('status_live.py'), '--wallet'], { windowsHide: true, timeout: 90000, cwd: settings.traderDir }, (err, out) => {
     const s = String(out || '');
     const m = s.match(/preflight ok:\s*(\w+)\s+pUSD:\s*([\d.]+)\s+geoblocked:\s*(\w+)/);
@@ -287,6 +307,12 @@ function setupIpc() {
   }));
   ipcMain.handle('restart', guard(async () => { await doStop(); return doStart(); }));
   ipcMain.handle('task', guard(async (_e, enable) => {
+    if (!IS_WIN) {
+      const uid = process.getuid();
+      const r = enable ? await sh(`launchctl bootstrap gui/${uid} ${JSON.stringify(LA_PLIST())} 2>&1 || launchctl print gui/${uid}/${LA_LABEL} >/dev/null`)
+                       : await sh(`launchctl bootout gui/${uid}/${LA_LABEL} 2>&1; true`);
+      await probeSystem(); return { ok: r.ok, message: r.ok ? `Background agent ${enable ? 'enabled' : 'disabled'}.` : r.err };
+    }
     const r = await ps(`${enable ? 'Enable' : 'Disable'}-ScheduledTask -TaskName '${settings.taskName}' | Out-Null; 'ok'`, 20000);
     await probeSystem(); return { ok: r.ok, message: r.ok ? `Logon task ${enable ? 'enabled' : 'disabled'}.` : r.err };
   }));
@@ -438,7 +464,7 @@ function vaultRun(cmd, payload) {
     let out = '', done = false;
     const fin = o => { if (!done) { done = true; res(o); } };
     try {
-      const p = spawn(T('venv', 'Scripts', 'python.exe'), [T('vault.py'), cmd], { cwd: settings.traderDir, windowsHide: true });
+      const p = spawn(PY(settings.traderDir), [T('vault.py'), cmd], { cwd: settings.traderDir, windowsHide: true });
       const to = setTimeout(() => { try { p.kill(); } catch (_) {} fin({ ok: false, message: 'Vault timed out' }); }, 60000);
       p.stdout.on('data', d => { out += d; }); p.stderr.on('data', () => {});
       p.on('error', () => { clearTimeout(to); fin({ ok: false, message: 'Vault helper not available' }); });
@@ -499,7 +525,7 @@ function createWindow(hidden) {
 }
 function showWin() { if (!win) createWindow(false); win.show(); win.focus(); }
 function createTray() {
-  tray = new Tray(nativeImage.createFromPath(iconPath()).resize({ width: 16, height: 16 }));
+  tray = new Tray(nativeImage.createFromPath(iconPath()).resize({ width: IS_WIN ? 16 : 18, height: IS_WIN ? 16 : 18 }));
   tray.setToolTip('Tickwise');
   const rebuild = (st) => tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Tickwise', click: showWin }, { type: 'separator' },
@@ -518,7 +544,7 @@ async function ensureEngine() {
   if (!fs.existsSync(src)) return;
   const dst = settings.traderDir;
   const fresh = !fs.existsSync(path.join(dst, 'engine.py'));
-  const noVenv = !fs.existsSync(path.join(dst, 'venv', 'Scripts', 'python.exe'));
+  const noVenv = !fs.existsSync(PY(dst));
   if (!fresh && !fs.existsSync(path.join(dst, 'voice'))) { try { fs.cpSync(path.join(src, 'voice'), path.join(dst, 'voice'), { recursive: true, force: false }); } catch (_) {} }
   if (!fresh && !noVenv) return;
   if (fresh) {
@@ -527,13 +553,20 @@ async function ensureEngine() {
   }
   const r = await dialog.showMessageBox({ type: 'info', buttons: ['Set up now', 'Later'], defaultId: 0, cancelId: 1, title: 'Tickwise setup',
     message: 'Set up the Tickwise trading engine?',
-    detail: `Tickwise installs its Python engine into ${dst} (needs Python 3.12; installed with winget if missing) and registers the "PolyPaperLive" background task.\n\nIt starts in PAPER mode (no real money). To trade live: Vault tab -> add your Polymarket private key, then follow the README to switch MODE to live.` });
+    detail: IS_WIN ? `Tickwise installs its Python engine into ${dst} (needs Python 3.12; installed with winget if missing) and registers the "PolyPaperLive" background task.\n\nIt starts in PAPER mode (no real money). To trade live: Vault tab -> add your Polymarket private key, then follow the README to switch MODE to live.` : `Tickwise installs its Python engine into ${dst} (uses Python 3.12 if installed, otherwise downloads a private copy - no admin needed) and registers the com.tickwise.polypaperlive launchd agent. A Terminal window shows progress.\n\nIt starts in PAPER mode (no real money). Press Start when setup finishes. To trade live: Vault tab -> add your Polymarket private key, then follow the README to switch MODE to live.` });
   if (r.response !== 0) return;
   const { spawn } = require('child_process');
+  if (!IS_WIN) {
+    // macOS: make the scripts executable and run setup.sh in Terminal so the user can watch progress
+    try { for (const f of [...fs.readdirSync(dst).filter(x => x.endsWith('.sh')).map(x => path.join(dst, x)), path.join(dst, 'voice', 'run_voice.sh')]) { try { fs.chmodSync(f, 0o755); } catch (_) {} } } catch (_) {}
+    try { spawn('/usr/bin/open', ['-a', 'Terminal', path.join(dst, 'setup.sh')], { detached: true, stdio: 'ignore' }).unref(); } catch (_) {}
+    return;
+  }
   try { spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(dst, 'setup.ps1')], { cwd: dst, detached: true, stdio: 'ignore', windowsHide: false }).unref(); } catch (_) {}
 }
 
 app.on('second-instance', showWin);
+app.on('activate', () => { if (settings) showWin(); });
 app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', () => { /* stay in tray */ });
 app.whenReady().then(async () => {

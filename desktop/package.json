@@ -7,7 +7,8 @@
   "author": "Tickwise",
   "license": "SEE LICENSE IN ../LICENSE",
   "scripts": {
-    "dist": "electron-builder --win nsis --x64"
+    "dist": "electron-builder --win nsis --x64",
+    "dist:mac": "electron-builder --mac dir --universal"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -47,7 +48,9 @@
           "config.example.json",
           "voice/*.py",
           "voice/*.ps1",
-          "voice/config.example.json"
+          "voice/config.example.json",
+          "*.sh",
+          "voice/*.sh"
         ]
       }
     ],
@@ -78,6 +81,27 @@
       "uninstallDisplayName": "Tickwise",
       "menuCategory": false
     },
-    "publish": null
+    "publish": null,
+    "mac": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.finance",
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "Tickwise.dmg",
+      "minimumSystemVersion": "11.0"
+    },
+    "dmg": {
+      "artifactName": "Tickwise.dmg",
+      "title": "Tickwise ${version}"
+    }
   }
 }
