@@ -1,0 +1,67 @@
+name: Windows install + launch test (released installer)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag whose TickwiseSetup.exe to test (e.g. v1.0.8)'
+        required: true
+      venue:
+        description: 'Exchange for the engine: us or international'
+        required: false
+        default: 'us'
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download the released installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p TickwiseSetup.exe -D "$env:RUNNER_TEMP"
+          $f = Get-Item "$env:RUNNER_TEMP\TickwiseSetup.exe"; "TickwiseSetup.exe $($f.Length) bytes"
+
+      - name: Engine setup into ~/PolyPaperLive (setup.ps1 -Venue)
+        shell: pwsh
+        run: |
+          $h = $HOME; New-Item -ItemType Directory -Force "$h\PolyPaperLive" | Out-Null
+          Copy-Item engine\*.py, engine\*.ps1, engine\requirements.txt, engine\config.example.json "$h\PolyPaperLive\"
+          Copy-Item -Recurse engine\voice "$h\PolyPaperLive\voice"
+          & "$h\PolyPaperLive\setup.ps1" -NoPause -Venue "${{ inputs.venue }}"
+          Get-Content "$h\PolyPaperLive\config.json" | Select-String '"VENUE"|"MODE"'
+
+      - name: Silent install, launch the app, selftest (Stop -> Start via the logon task + watchdog)
+        shell: pwsh
+        run: |
+          $h = $HOME
+          Start-Process "$env:RUNNER_TEMP\TickwiseSetup.exe" -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Tickwise\Tickwise.exe"; "installed: $(Test-Path $exe)"
+          if (-not (Test-Path $exe)) { throw "Tickwise.exe not installed" }
+          (Get-Item $exe).VersionInfo.ProductVersion
+          $out = "$env:RUNNER_TEMP\selftest.json"
+          Start-Process $exe -ArgumentList '--selftest', $out
+          for ($i = 0; $i -lt 150 -and -not (Test-Path $out); $i++) { Start-Sleep 2 }
+          if (-not (Test-Path $out)) { throw "no selftest output" }
+          $st = Get-Content $out -Raw; $st
+          $j = $st | ConvertFrom-Json
+          Get-ScheduledTask -TaskName PolyPaperLive | Select-Object TaskName, State | Format-List
+          Get-Content "$h\PolyPaperLive\watchdog.log" -Tail 10 -ErrorAction SilentlyContinue
+          if (Test-Path "$h\PolyPaperLive\heartbeat.json") { Get-Content "$h\PolyPaperLive\heartbeat.json" }
+          Get-Content "$h\PolyPaperLive\engine.log" -Tail 25 -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch 'binance ws' }
+          & "$h\PolyPaperLive\stop.ps1"
+          if ($j.afterStart.state -ne 'RUNNING') { throw "trader not RUNNING after Start (state=$($j.afterStart.state))" }
+          if ($j.hbVenue -ne "${{ inputs.venue }}") { throw "engine venue $($j.hbVenue) != ${{ inputs.venue }}" }
+          "WINDOWS-E2E PASS"

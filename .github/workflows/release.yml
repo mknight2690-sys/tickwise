@@ -76,7 +76,8 @@ jobs:
           Copy-Item -Recurse engine\voice "$h\PolyPaperLive\voice"
           & "$h\PolyPaperLive\setup.ps1" -NoPause -Venue us
           Get-Content "$h\PolyPaperLive\config.json" | Select-String VENUE
-          Start-Process desktop\dist\TickwiseSetup.exe -ArgumentList '/S' -Wait
+          Set-Location $env:GITHUB_WORKSPACE
+          Start-Process "$env:GITHUB_WORKSPACE\desktop\dist\TickwiseSetup.exe" -ArgumentList '/S' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\Tickwise\Tickwise.exe"; "installed: $(Test-Path $exe)"
           $out = "$env:RUNNER_TEMP\selftest.json"
           Start-Process $exe -ArgumentList '--selftest', $out
