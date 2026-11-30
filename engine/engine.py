@@ -329,6 +329,7 @@ GO_LIVE_TS = 1795898040.0
 LAST_WALLET = [None]   # (rules live in fillmodel.size_for - shared by paper and live)
 _SIZING = [None]
 FADE_OPP_ASK = [0.0]   # config FADE_OPP_ASK_MAX: skip a live entry when the OTHER side's ask is >= this (0 = off)
+MAX_ENTRY_PX = [0.0]   # config MAX_ENTRY_PRICE (Dad t1089u: cap 70) - live entries above this ask are skipped; 0 = off
 MIN_ENTRY_PX = [0.0]   # config MIN_ENTRY_PRICE (Dad: aim small, miss small) - live entries below this ask are skipped
 _FLOOR_LOGGED = set()
 def _scrub_err(e, ex=None):
@@ -736,7 +737,7 @@ def evaluate():
             if led.mode == "live" and 15 <= tau <= 100 and getattr(led.executor, "refresh_template", None):
                 for sd, tok in (("Up", m["up"]), ("Down", m["down"])):
                     asks = (b.get(sd) or {}).get("asks") or []
-                    if not asks or asks[0][0] < MIN_ENTRY_PX[0] - 1e-9: continue
+                    if not asks or asks[0][0] < MIN_ENTRY_PX[0] - 1e-9 or (MAX_ENTRY_PX[0] > 0 and asks[0][0] > MAX_ENTRY_PX[0] + 1e-9): continue
                     cash_sz, eq_sz = led.st["cash"], led.equity()
                     if led.mode == "live" and LAST_WALLET[0] is not None:
                         w = float(LAST_WALLET[0])
@@ -753,6 +754,11 @@ def evaluate():
                 k = (m["cid"], side)
                 if k not in _FLOOR_LOGGED:
                     _FLOOR_LOGGED.add(k); log(f"ENTRY FLOOR skip {a} {side} ask {ask:.3f} < MIN_ENTRY_PRICE {MIN_ENTRY_PX[0]:.2f} (model p {pside:.2f})")
+                continue
+            if led.mode == "live" and MAX_ENTRY_PX[0] > 0 and ask > MAX_ENTRY_PX[0] + 1e-9:
+                k = (m["cid"], side, "cap")
+                if k not in _FLOOR_LOGGED:
+                    _FLOOR_LOGGED.add(k); log(f"ENTRY CAP skip {a} {side} ask {ask:.3f} > MAX_ENTRY_PRICE {MAX_ENTRY_PX[0]:.2f}")
                 continue
             # FADE GUARD (Dad t895u): never buy the side the market is strongly against. Uses the book already in hand (no network).
             if led.mode == "live" and FADE_OPP_ASK[0] > 0:
@@ -951,7 +957,7 @@ def heartbeat(nev, nloop, live_exec=None, wallet=None, state="running"):
     if live_exec is not None:
         st = live_exec.latency_stats()
         if st: hb["post_ms"] = st
-    hb["venue"] = VENUE[0]; hb["sizing"] = _SIZING[0]; hb["min_bet_below"] = (CFG or {}).get("MIN_BET_BELOW_EQUITY"); hb["min_entry_price"] = MIN_ENTRY_PX[0]; hb["fade_opp_ask_max"] = FADE_OPP_ASK[0]; hb["longshot_min_px"] = LONGSHOT_PX[0]; hb["near_strike_min_bp"] = NEAR_STRIKE_BP[0]; hb["guard"] = dict(active=GUARD_ST.get("active"), peak=GUARD_ST.get("peak"), streak=GUARD_ST.get("streak"), reason=GUARD_ST.get("reason"))
+    hb["venue"] = VENUE[0]; hb["sizing"] = _SIZING[0]; hb["min_bet_below"] = (CFG or {}).get("MIN_BET_BELOW_EQUITY"); hb["min_entry_price"] = MIN_ENTRY_PX[0]; hb["max_entry_price"] = MAX_ENTRY_PX[0]; hb["fade_opp_ask_max"] = FADE_OPP_ASK[0]; hb["longshot_min_px"] = LONGSHOT_PX[0]; hb["near_strike_min_bp"] = NEAR_STRIKE_BP[0]; hb["guard"] = dict(active=GUARD_ST.get("active"), peak=GUARD_ST.get("peak"), streak=GUARD_ST.get("streak"), reason=GUARD_ST.get("reason"))
     if wallet is not None:
         try:
             hb["wallet_pusd"] = float(wallet)
@@ -1038,6 +1044,7 @@ def main():
     global CFG
     cfg = load_cfg(); CFG = cfg
     MIN_ENTRY_PX[0] = float(cfg.get("MIN_ENTRY_PRICE") or 0)
+    MAX_ENTRY_PX[0] = float(cfg.get("MAX_ENTRY_PRICE") or 0); log(f"CONFIG loaded: MAX_ENTRY_PRICE={MAX_ENTRY_PX[0]:.2f}")
     FADE_OPP_ASK[0] = float(cfg.get("FADE_OPP_ASK_MAX") or 0)
     LONGSHOT_PX[0] = float(cfg.get("LONGSHOT_MIN_PX") or 0)
     NEAR_STRIKE_BP[0] = float(cfg.get("NEAR_STRIKE_MIN_BP") or 0)

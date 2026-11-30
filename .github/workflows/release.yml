@@ -101,19 +101,15 @@ jobs:
           name: Tickwise ${{ github.ref_name }}
           files: desktop/dist/TickwiseSetup.exe
           body: |
-            **Tickwise ${{ github.ref_name }}** - Tickwise desktop app + trading engine for Windows 11 and macOS.
+            **Tickwise ${{ github.ref_name }}** — entry price cap + sizing update.
 
-            > **Windows 11 and macOS** (Windows 10 not supported). Windows: `TickwiseSetup.exe`. Mac (macOS 11+, Apple Silicon and Intel): `Tickwise.dmg`, attached by the macOS build a few minutes later.
-            >
-            > **Mac first launch (unsigned app):** right-click Tickwise in Applications -> Open -> Open. On macOS 15 or later: open it once, then System Settings -> Privacy & Security -> Open Anyway.
+            Windows 11: `TickwiseSetup.exe`. macOS 11+ (Apple Silicon and Intel): `Tickwise.dmg`, attached by the macOS build a few minutes later.
 
-            **New: Polymarket US.** Tickwise now trades on Polymarket US (polymarket.us) as well as Polymarket international. Choose the exchange in Settings -> Exchange; add your Polymarket US API Key ID and Secret Key in the Vault tab. Same strategy and sizing on both. Polymarket US lists BTC, ETH, SOL and XRP 5-minute markets. Existing installs: Tickwise offers to update the engine's program files on first launch (config, keys and ledgers are not touched).
+            Existing installs: Tickwise offers to update the engine's program files on first launch (config, keys and ledgers are not touched).
 
-            **Bet sizing (defaults, adjustable in config.json):** minimum-size bets until the wallet reaches $200, then 5% of the wallet per bet; long shots under 30¢ are skipped; optional drawdown/losing-streak guard (off by default).
-
-            1. Download `TickwiseSetup.exe` and run it (Windows may show a SmartScreen warning because the installer is unsigned: More info -> Run anyway).
-            2. Tickwise asks to set up its engine (installs Python 3.12 via winget if needed). It starts in **PAPER mode**.
-            3. Choose your exchange (Polymarket or Polymarket US). Open the **Vault** tab and add your Polymarket private key (API key/secret/passphrase optional; your wallet address is detected automatically), or your Polymarket US API Key ID + Secret Key.
+            1. Download `TickwiseSetup.exe` and run it (Windows may show a SmartScreen warning because the installer is unsigned: More info -> Run anyway). Mac: open `Tickwise.dmg` and drag Tickwise to Applications. First launch of the unsigned Mac app: right-click Tickwise in Applications -> Open -> Open. On macOS 15 or later: open it once, then System Settings -> Privacy & Security -> Open Anyway.
+            2. Tickwise asks to set up its engine (installs Python 3.12 if needed). It starts in **PAPER mode**.
+            3. Choose your exchange (Polymarket or Polymarket US). Open the **Vault** tab and add your keys.
             4. See the README "Going live" section to trade real money.
 
             Not financial advice. Trading prediction markets can lose money. Past results do not guarantee future results.

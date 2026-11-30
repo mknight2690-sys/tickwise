@@ -16,7 +16,7 @@ This repository is the version that is running live right now: the Python tradin
 2. **Model.** Estimates the probability that the window closes Up or Down, using a conservative (worst-case) estimate.
 3. **Entry rule (live variant `v3_late_z`).** Only enters 15 to 80 seconds before close, when the conservative probability is at least 80%, the ask is 92¢ or less, and the net edge after fees is at least 3¢. It also skips a side when the opposite side is already priced at 80¢ or more (`FADE_OPP_ASK_MAX`).
 4. **Execution.** Orders are pre-signed and posted concurrently. On the live install, decision-to-post time logs at 0 to 0.5 ms.
-5. **Sizing.** Minimum-size bets until the wallet reaches $200, then 5% of the wallet per bet. Long shots under 30¢ are skipped. See [Bet sizing and config](#bet-sizing-and-config).
+5. **Sizing.** 5% of the wallet per bet (never below the exchange minimum). Live entries outside the 30¢–35¢ band are skipped. See [Bet sizing and config](#bet-sizing-and-config).
 6. **Voice.** `voice/tw_voice.py` (task `TickwiseVoice`, 127.0.0.1:18896) reads the live trades ledger and announces fills, wins and losses in the app and the web dashboard using free Microsoft neural voices (edge-tts).
 7. **Watchdog.** `watchdog.ps1` keeps the engine running, waits out VPN or geoblock outages (international) or network outages (Polymarket US), and never restarts inside the entry zone.
 8. **Exchange.** `VENUE` in config.json picks the exchange: `international` (default) or `us`. Only the exchange adapter changes; the model, entry rule and sizing are identical. See [Polymarket US](#polymarket-us).
@@ -27,9 +27,10 @@ These are the defaults in `config.example.json` (copied to `config.json` by setu
 
 | Key | Default | What it does | How to tune |
 |---|---|---|---|
-| `MIN_BET_BELOW_EQUITY` | `200` | While the live wallet is below this many dollars, every bet is the exchange-minimum order (about $1 plus fees). | Lower it to start percentage sizing sooner; `0` turns the minimum-bet phase off. |
+| `MIN_BET_BELOW_EQUITY` | `0` | While the live wallet is below this many dollars, every bet is the exchange-minimum order (about $1 plus fees). `0` (default) turns the minimum-bet phase off. | Raise it to use minimum-size bets until the wallet reaches that amount. |
 | `LIVE_STAKE_FRAC` | `0.05` | At or above the cutoff, each live bet is this fraction of the wallet (0.05 = 5%). Never below the exchange minimum. | Smaller = slower and safer; if missing, the engine uses `STAKE_FRAC` (0.10). |
 | `MIN_ENTRY_PRICE` | `0.30` | Live entries whose ask is below this price (30¢) are skipped. | `0` = off. Higher skips more long shots. |
+| `MAX_ENTRY_PRICE` | `0.35` | Live entries whose ask is above this price are skipped. `0` turns the cap off. | Raise or lower it to widen or tighten the entry band. |
 | `LONGSHOT_MIN_PX` | `0.3` | Entries below this price use the minimum-size order instead of a full stake (never a skip). With `MIN_ENTRY_PRICE` at 0.30 these entries are already skipped. | `0` = off. |
 | `NEAR_STRIKE_MIN_BP` | `0` | Minimum-size order when spot is within N basis points of the window's start price. | `0` = off. |
 | `GUARD_ENABLED` | `false` | Drawdown / losing-streak guard. Sizing only: while active, every bet is minimum size; it never skips a trade. State is kept in `guard_state.json`. | `true` to turn it on. |
@@ -106,7 +107,7 @@ What you need:
 3. In Tickwise's **Vault** tab, the **Polymarket US** card: paste both values (labels optional, any order, or pick a file) and click **Verify & save**. Tickwise checks the key with a read-only account-balance call before saving it to `live\poly_us.txt` (old key backed up, encrypted).
 4. Fund your Polymarket US account in the app. For live mode, follow [Going live](#going-live-real-money); the wallet balance is your Polymarket US buying power.
 
-What is the same: the model, the entry rule, the bet sizing (minimum-size bets until $200, then 5%), the 30¢ floor, the guard, paper mode, the desktop and web dashboards, and the Mac and Windows installers.
+What is the same: the model, the entry rule, the bet sizing (5% of the wallet per bet, 30¢–35¢ entry band), the guard, paper mode, the desktop and web dashboards, and the Mac and Windows installers.
 
 What is different on Polymarket US (exchange rules, not Tickwise choices):
 
