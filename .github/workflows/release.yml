@@ -101,7 +101,7 @@ jobs:
           name: Tickwise ${{ github.ref_name }}
           files: desktop/dist/TickwiseSetup.exe
           body: |
-            **Tickwise ${{ github.ref_name }}** — entry price cap + sizing update.
+            **Tickwise ${{ github.ref_name }}** — revert to v1.0.8 settings (min-bet cap removed).
 
             Windows 11: `TickwiseSetup.exe`. macOS 11+ (Apple Silicon and Intel): `Tickwise.dmg`, attached by the macOS build a few minutes later.
 
