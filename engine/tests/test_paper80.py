@@ -12,7 +12,7 @@ def book(bid, ask, size=200):
 class TestPaper80(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(); self._b = p.BASE; p.BASE = self.tmp; p.STATE = os.path.join(self.tmp, "paper80_state.json")
-        p.MK.clear(); p.WINS.update(ws=None, done=set(), tries={}, last={}, gate_logged=set(), gates=p.collections.Counter())
+        p.MK.clear(); p.WINS.update(ws=None, done=set(), tries={}, last={}, gate_logged=set(), gates=p.collections.Counter(), sel={})
     def tearDown(self): p.BASE = self._b
 
     def run_decide(self, up, dn, tau=15.0):
@@ -134,6 +134,38 @@ class TestPaper80(unittest.TestCase):
 
     def test_live_needs_confirm(self):
         self.assertFalse(p.LIVE)   # repo default config has no MODE=live + LIVE_CONFIRM
+
+    def test_selector_stops_when_fav_weakens(self):
+        """16:34 ETH live sequence: first Down@0.715 posts, strengthening 0.845 may retry,
+        then fav 0.78 (heading the other way) must skip retry_weakening and stay locked."""
+        logs = []
+        p.log = lambda msg: logs.append(msg)
+        ok, why = p.selector_allow("eth", "Down", 0.715, 0.72)
+        self.assertTrue(ok); p.record_attempt("eth", "Down", 0.715, 0.72)
+        ok, why = p.selector_allow("eth", "Down", 0.845, 0.85)   # strengthened: follow the ask
+        self.assertTrue(ok); p.record_attempt("eth", "Down", 0.845, 0.85)
+        ok, why = p.selector_allow("eth", "Down", 0.780, 0.79)   # weakened vs 0.845
+        self.assertFalse(ok)
+        self.assertEqual(why, "retry_weakening")
+        self.assertTrue(p.WINS["sel"]["eth"]["locked"])
+        self.assertTrue(any("skip retry_weakening" in m and "0.780" in m and "0.845" in m for m in logs))
+        ok, why = p.selector_allow("eth", "Down", 0.780, 0.84)   # later scan stays locked
+        self.assertFalse(ok); self.assertEqual(why, "retry_weakening")
+
+    def test_selector_allows_unlimited_strengthening_retries(self):
+        for i, fav in enumerate((0.70, 0.72, 0.76, 0.80, 0.88, 0.92)):
+            ok, why = p.selector_allow("sol", "Up", fav, 0.70 + 0.02 * i)
+            self.assertTrue(ok, f"retry {i} fav={fav} blocked ({why})")
+            p.record_attempt("sol", "Up", fav, 0.70 + 0.02 * i)
+
+    def test_selector_flat_chase_does_not_lock(self):
+        self.assertTrue(p.selector_allow("btc", "Up", 0.80, 0.80)[0])
+        p.record_attempt("btc", "Up", 0.80, 0.80)
+        ok, why = p.selector_allow("btc", "Up", 0.80, 0.90)
+        self.assertFalse(ok); self.assertEqual(why, "retry_chase")
+        self.assertFalse(p.WINS["sel"]["btc"].get("locked"))
+        ok, why = p.selector_allow("btc", "Up", 0.86, 0.90)   # later strengthening still ok
+        self.assertTrue(ok)
 
 if __name__ == "__main__":
     unittest.main()

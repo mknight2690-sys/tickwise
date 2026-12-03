@@ -16,7 +16,7 @@ import os, sys, json, math, time, random, traceback, threading
 import requests
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "late80-v3-2026-12-03"
+VERSION = "late80-v3-2026-12-03-sel"
 LOOPS = [0]; LAST_LAT = [0.0]
 def _cfg():
     try:
@@ -207,13 +207,33 @@ def live_exec():
         price rule: limit = min(best ask + SLIP (3c), PRICE_CAP); size = intent size capped by depth at/below limit."""
         def _requote(self, i):
             # first attempt: reuse the book the scan JUST fetched (no extra ~0.5-2s REST round trip over the VPN before the post);
-            # retries after a FOK reject fetch a fresh book.
+            # retries after a FOK reject fetch a fresh book and must still pass the selector (same side, not weakening).
             pre = i.pop("pre_book", None)
-            if pre and time.time() - pre["ts"] < 3.0: asks, bids, src = pre["asks"], pre["bids"], "scan"
+            first = bool(pre and time.time() - pre["ts"] < 3.0)
+            if first: asks, bids, src = pre["asks"], pre["bids"], "scan"
             else:
                 bk = self._book(i["token"], rest=True, max_age=0.5); src = "rest"
                 asks = (bk or {}).get("asks") or []; bids = (bk or {}).get("bids") or []
             def rej(why): log(f"REQUOTE_REJECT {i.get('asset', '?')} {why} (book from {src})"); return None, asks
+            if not first:
+                mkt_end = i.get("mkt_end")
+                if mkt_end is not None:
+                    tau = float(mkt_end) - time.time()
+                    if tau > TAU_MAX + 0.5: return rej(f"too_early tau {tau:.1f}")
+                    if tau < TAU_MIN: return rej(f"under_{TAU_MIN:g}s_left")
+                other = i.get("other_token"); asset = i.get("asset"); intent_side = i.get("side")
+                if asset and other and intent_side:
+                    try: ob = self._book(other, rest=True, max_age=0.5)
+                    except Exception as e: return rej(f"other_book_err {type(e).__name__}")
+                    this_bk = dict(asks=asks, bids=bids)
+                    up_bk, dn_bk = (this_bk, ob) if intent_side == "Up" else (ob, this_bk)
+                    side_now, fav = favored_side(up_bk, dn_bk)
+                    if side_now is None or fav is None: return rej("empty_book")
+                    ask0 = float(asks[0][0]) if asks else None
+                    if ask0 is None: return rej("no asks")
+                    ok, why = selector_allow(asset, side_now, fav, ask0)
+                    if not ok: return rej(why)
+                    record_attempt(asset, side_now, fav, ask0)
             if not asks: return rej("no asks")
             ask = float(asks[0][0])
             if ask > PRICE_CAP + 1e-9: return rej(f"ask {ask} above cap")
@@ -263,8 +283,64 @@ def redeem_pass(st):
 
 import collections
 SCAN = dict(ts=0.0, bk={})   # when the current scan's books came back, and those books (for the zero-refetch first post)
-WINS = dict(ws=None, done=set(), tries={}, last={}, gate_logged=set(), gates=collections.Counter())
-MAX_TRIES = 3   # FOK attempts per market per window (re-tried only while the setup still qualifies)
+WINS = dict(ws=None, done=set(), tries={}, last={}, gate_logged=set(), gates=collections.Counter(), sel={})
+SEL_LOCK = threading.RLock()  # selector state is touched from the scan thread and from executor retry threads
+
+def favored_side(up, dn):
+    """Return (side, fav_prob) using the same mid/one-sided book rule as decide()."""
+    pu, pd = prob_of(up), prob_of(dn)
+    if pu is None and pd is None: return None, None
+    if pu is None: pu = 1 - pd
+    if pd is None: pd = 1 - pu
+    return (("Up", pu) if pu >= pd else ("Down", pd))
+
+def selector_lock(asset, reason, msg):
+    info = WINS.setdefault("sel", {}).setdefault(asset, {})
+    info["locked"] = True
+    info["lock_reason"] = reason
+    if not info.get("lock_logged"):
+        info["lock_logged"] = True
+        log(msg)
+
+def selector_allow(asset, side, fav, ask):
+    """Re-attempts (after a reject/no-fill, including later scans and in-executor retries) are unlimited
+    while the same side is still favored, fav >= THRESH, fav has not dropped versus the previous attempt,
+    and the usual tau/spread/cap gates still pass. The moment fav weakens or flips, lock the coin for
+    the rest of the window. A rising fav on the right side may follow the ask up to PRICE_CAP. If fav
+    is flat, a higher limit than prev_ask+SLIP is skip retry_chase (this scan only; not a window lock)."""
+    with SEL_LOCK:
+        info = WINS.setdefault("sel", {}).get(asset)
+        if info and info.get("locked"):
+            return False, info.get("lock_reason") or "retry_weakening"
+        if not info or not info.get("attempted"):
+            return True, None
+        prev_fav = float(info["prev_fav"]); prev_ask = float(info["prev_ask"]); prev_side = info["side"]
+        if side != prev_side:
+            selector_lock(asset, "retry_weakening",
+                          f"skip retry_weakening {asset} flipped {prev_side}->{side} prev_fav={prev_fav:.3f} now={fav:.3f}")
+            return False, "retry_weakening"
+        if fav < THRESH - 1e-12:
+            selector_lock(asset, "retry_weakening",
+                          f"skip retry_weakening {asset} {side} fav {fav:.3f} below thresh {THRESH:.2f} (prev {prev_fav:.3f})")
+            return False, "retry_weakening"
+        if fav + 1e-12 < prev_fav:
+            selector_lock(asset, "retry_weakening",
+                          f"skip retry_weakening {asset} {side} fav {fav:.3f} < prev {prev_fav:.3f}")
+            return False, "retry_weakening"
+        limit = min(PRICE_CAP, round(float(ask) + SLIP, 4))
+        if fav <= prev_fav + 1e-12:
+            cap_lim = min(PRICE_CAP, round(prev_ask + SLIP, 4))
+            if limit > cap_lim + 1e-12:
+                log(f"skip retry_chase {asset} {side} lim {limit} > {cap_lim} with flat fav {fav:.3f}")
+                return False, "retry_chase"
+        return True, None
+
+def record_attempt(asset, side, fav, ask):
+    with SEL_LOCK:
+        info = WINS.setdefault("sel", {}).setdefault(asset, {})
+        if not info.get("attempted"):
+            info.update(side=side, first_fav=float(fav), first_ask=float(ask), attempted=True)
+        info.update(prev_fav=float(fav), prev_ask=float(ask), n=info.get("n", 0) + 1)
 
 def finalize_window(st):
     """One decision record per market per window: emit the last skip reason for markets that were never traded."""
@@ -276,7 +352,7 @@ def finalize_window(st):
         emit(dict(rec, action="skip")); n_skip += 1
     g = " ".join(f"{k}={v}" for k, v in WINS["gates"].most_common())
     log(f"ws={ws} window closed: traded={len(WINS['done'])} skipped={n_skip} open={len(st['open'])} bank={st['cash']:.2f} | gate hits across scans: {g}")
-    WINS.update(ws=None, done=set(), tries={}, last={}, gate_logged=set(), gates=collections.Counter())
+    WINS.update(ws=None, done=set(), tries={}, last={}, gate_logged=set(), gates=collections.Counter(), sel={})
 
 def gate_note(ws, key, msg):
     if key not in WINS["gate_logged"]:
@@ -315,6 +391,7 @@ def live_batch(st, ws, cands):
             a = m["asset"]
             if a in INFLIGHT or a in WINS["done"]: continue
             WINS["tries"][a] = WINS["tries"].get(a, 0) + 1
+            record_attempt(a, side, p, ask)
             limit = min(PRICE_CAP, round(ask + SLIP, 4)); slip = max(0.0, limit - ask)
             sh = size_for(st["cash"], budget, ask, m["fee"], m["minsz"], slip)
             if sh <= 0:
@@ -324,7 +401,8 @@ def live_batch(st, ws, cands):
             RESERVED[0] += reserved
             INFLIGHT.add(a)
             # executor retries a rejected FOK only while its own tau >= 12s; give it end+10 so retries run down to ~2s left
-            batch.append((p, m, side, ask, rec, sh, limit, reserved, dict(token=m[side], cid=m["cid"], side=side, end=m["end"] + 10, rate=m["fee"], tick=m["tick"], minsz=m["minsz"],
+            other = m["Down"] if side == "Up" else m["Up"]
+            batch.append((p, m, side, ask, rec, sh, limit, reserved, dict(token=m[side], cid=m["cid"], side=side, end=m["end"] + 10, mkt_end=m["end"], other_token=other, rate=m["fee"], tick=m["tick"], minsz=m["minsz"],
                           shares=sh, limit=limit, p_side=p, edge=0.0, cash=budget, equity=st["cash"], signal_ts=SCAN["ts"], neg_risk=False,
                           asset=a, pre_book=(lambda b: dict(asks=b["asks"], bids=b["bids"], ts=SCAN["ts"]) if b else None)(SCAN["bk"].get(m[side])))))
     if not batch: return
@@ -426,14 +504,15 @@ def decide(st, ws):
         ask = sb["asks"][0][0]
         if ask > PRICE_CAP + 1e-9: skip(f"ask_above_cap_{PRICE_CAP:.2f}", ask=ask); continue
         if any(o["cid"] == m["cid"] for o in st["open"]): WINS["done"].add(m["asset"]); continue
-        if WINS["tries"].get(m["asset"], 0) >= MAX_TRIES: skip("max_tries_reached"); continue
+        ok, why = selector_allow(m["asset"], side, p, ask)
+        if not ok: skip(why); continue
         cands.append((p, m, side, ask, rec))
     cands.sort(key=lambda x: -x[0])   # strongest favorite first
     if LIVE and PRE and not cands: presign(PRE)
     if LIVE:
         live_batch(st, ws, cands); return
     for p, m, side, ask, rec in cands:
-        a = m["asset"]; WINS["tries"][a] = WINS["tries"].get(a, 0) + 1
+        a = m["asset"]; WINS["tries"][a] = WINS["tries"].get(a, 0) + 1; record_attempt(a, side, p, ask)
         eq = st["cash"] + sum(o["cost"] + o["fee"] for o in st["open"])
         limit = min(PRICE_CAP, round(ask + SLIP, 4)); slip = max(0.0, limit - ask)
         sh = size_for(eq, st["cash"], ask, m["fee"], m["minsz"], slip)
