@@ -146,6 +146,13 @@ def books(tokens):
         out[b["asset_id"]] = dict(asks=asks, bids=bids)
     return out
 
+def prob_of(bk):
+    if not bk: return None
+    if bk["asks"] and bk["bids"]: return (bk["asks"][0][0] + bk["bids"][0][0]) / 2
+    if bk["asks"]: return bk["asks"][0][0]
+    if bk["bids"]: return bk["bids"][0][0]
+    return None
+
 def mid_of(bk):
     if bk and bk["asks"] and bk["bids"]: return (bk["asks"][0][0] + bk["bids"][0][0]) / 2
     return None
@@ -229,7 +236,8 @@ def redeem_pass(st):
         if it["tries"] > 40: ledger_append(dict(type="redeem_gave_up", cid=it["cid"])); q.remove(it)
     save_state(st); write_app_state(st)
 
-WINS = dict(ws=None, done=set(), tries={}, last={}, gate_logged=set())
+import collections
+WINS = dict(ws=None, done=set(), tries={}, last={}, gate_logged=set(), gates=collections.Counter())
 MAX_TRIES = 3   # FOK attempts per market per window (re-tried only while the setup still qualifies)
 
 def finalize_window(st):
@@ -240,8 +248,9 @@ def finalize_window(st):
     for a, rec in WINS["last"].items():
         if a in WINS["done"]: continue
         emit(dict(rec, action="skip")); n_skip += 1
-    log(f"ws={ws} window closed: traded={len(WINS['done'])} skipped={n_skip} open={len(st['open'])} bank={st['cash']:.2f}")
-    WINS.update(ws=None, done=set(), tries={}, last={}, gate_logged=set())
+    g = " ".join(f"{k}={v}" for k, v in WINS["gates"].most_common())
+    log(f"ws={ws} window closed: traded={len(WINS['done'])} skipped={n_skip} open={len(st['open'])} bank={st['cash']:.2f} | gate hits across scans: {g}")
+    WINS.update(ws=None, done=set(), tries={}, last={}, gate_logged=set(), gates=collections.Counter())
 
 def gate_note(ws, key, msg):
     if key not in WINS["gate_logged"]:
@@ -330,10 +339,14 @@ def decide(st, ws):
         rec = dict(type="decision", asset=m["asset"], slug=m["slug"], cid=m["cid"], ws=ws, tau=round(tau, 2),
                    up_mid=mu and round(mu, 4), dn_mid=md and round(md, 4),
                    up_ask=up["asks"][0][0] if up and up["asks"] else None, dn_ask=dn["asks"][0][0] if dn and dn["asks"] else None)
-        def skip(reason, **kw): WINS["last"][m["asset"]] = dict(rec, reason=reason, **kw)
-        if mu is None and md is None: skip("no_two_sided_book"); continue
+        def skip(reason, **kw):
+            WINS["last"][m["asset"]] = dict(rec, reason=reason, **kw); WINS["gates"][reason.split("_0")[0]] += 1
+        # probability per side: book mid when two-sided, else the best ask (or bid) of a one-sided book
+        pu, pd = prob_of(up), prob_of(dn)
+        if pu is None and pd is None: skip("empty_book"); continue
+        if pu is None: pu = 1 - pd
+        if pd is None: pd = 1 - pu
         # favored side: whichever side is higher - Up OR Down, no direction filter
-        pu = mu if mu is not None else 1 - md; pd = md if md is not None else 1 - mu
         side, p = ("Up", pu) if pu >= pd else ("Down", pd)
         rec.update(side=side, p_side=round(p, 4))
         if tau > TAU_MAX + 0.5: skip("too_early"); continue

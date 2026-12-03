@@ -12,7 +12,7 @@ def book(bid, ask, size=200):
 class TestPaper80(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(); self._b = p.BASE; p.BASE = self.tmp; p.STATE = os.path.join(self.tmp, "paper80_state.json")
-        p.MK.clear(); p.WINS.update(ws=None, done=set(), tries={}, last={}, gate_logged=set())
+        p.MK.clear(); p.WINS.update(ws=None, done=set(), tries={}, last={}, gate_logged=set(), gates=p.collections.Counter())
     def tearDown(self): p.BASE = self._b
 
     def run_decide(self, up, dn, tau=15.0):
@@ -40,6 +40,10 @@ class TestPaper80(unittest.TestCase):
         st = self.run_decide(book(0.20, 0.22), book(0.77, 0.79))
         self.assertEqual(st["open"], [])
         self.assertEqual(st["cash"], 10.0)
+
+    def test_one_sided_book_uses_ask(self):
+        st = self.run_decide(dict(bids=[], asks=[]), dict(bids=[], asks=[(0.88, 200)]))   # Down has only asks at 88c
+        self.assertEqual(len(st["open"]), 1); self.assertEqual(st["open"][0]["side"], "Down")
 
     def test_skips_wide_spread(self):
         st = self.run_decide(book(0.01, 0.03), book(0.64, 0.97))   # mid 0.805 but spread 33c
