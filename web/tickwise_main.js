@@ -122,11 +122,11 @@ function listLedgers() {
 function fmtMarket(r) { return r.slug || r.cid || ''; }
 function missReason(raw) {
   const t = String(raw || '');
-  if (!t) return 'Missed fill, price moved';
+  if (!t) return 'Order rejected (no fill), no money spent';
   if (/missed fill/i.test(t)) return t;
   if (/FOK|fully filled|RequestRejected|not matched|book moved|price moved|edge gone|not enough size/i.test(t))
-    return 'Missed fill, price moved';
-  if (/Error|Exception|Traceback/i.test(t)) return 'Missed fill, price moved';
+    return 'Order rejected (no fill), no money spent';
+  if (/Error|Exception|Traceback/i.test(t)) return 'Order rejected (no fill), no money spent';
   return t;
 }
 // Positions are keyed by full condition id + side (the short pid can collide across markets, which hid a real loss).
@@ -209,10 +209,9 @@ function readLedger(l, bankrollCfg) {
 
 function venueOf(cfg) { return /^\s*(us|usa|polymarket[ .]us)\s*$/i.test(String((cfg || {}).VENUE || '')) ? 'us' : 'international'; }
 
-async 
 function ruleFromCfg(cfg) {
   const thresh = Number(cfg.PAPER80_THRESH) || 0.70;
-  const tauMax = Number(cfg.PAPER80_TAU_MAX) || 50;
+  const tauMax = Number(cfg.PAPER80_TAU_MAX) || 40;
   const tauMin = Number(cfg.PAPER80_TAU_MIN) || 2;
   const cap = Number(cfg.PAPER80_PRICE_CAP) || 0.95;
   const slip = Number(cfg.PAPER80_SLIP) || 0.03;

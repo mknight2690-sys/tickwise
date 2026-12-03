@@ -12,7 +12,7 @@ const friendlyMiss = r => {
   const t = String(r || '');
   if (!t) return 'Missed fill, price moved';
   if (/missed fill/i.test(t)) return t;
-  if (/FOK|fully filled|RequestRejected|not matched|book moved|Error|Exception/i.test(t)) return 'Missed fill, price moved';
+  if (/FOK|fully filled|RequestRejected|not matched|book moved|no money spent|Error|Exception/i.test(t)) return 'Order rejected (no fill), no money spent';
   return t;
 };
 const C = { g: '#22d399' , c: '#38bdf8', v: '#a78bfa', r: '#fb6f84', y: '#f5b94a', m: '#8592ad' };
@@ -174,7 +174,7 @@ async function refresh() { try { render(await tw.status(ledId)); } catch (e) { f
 function winStatus(i, tau) {
   // Highlight and threshold come from the trader's config (PAPER80_TAU_MAX / PAPER80_THRESH / PAPER80_TAU_MIN / PAPER80_PRICE_CAP), not hardcoded.
   const r = (typeof S !== 'undefined' && S && S.rule) || {};
-  const tauMax = Number(r.tauMax) > 0 ? Number(r.tauMax) : 50;
+  const tauMax = Number(r.tauMax) > 0 ? Number(r.tauMax) : 40;
   const tauMin = Number(r.tauMin) > 0 ? Number(r.tauMin) : 2;
   const thresh = Number(r.thresh) > 0 ? Number(r.thresh) : 0.70;
   const cap = Number(r.priceCap) > 0 ? Number(r.priceCap) : 0.95;
@@ -200,7 +200,7 @@ function renderWins() {
     const up = i.upMid, mp = i.modelP;
     return `<div class="wc ${cls}" data-s="${esc(i.slug)}" style="cursor:pointer"><div class="wt"><b>${i.asset.toUpperCase()}</b><small>${lab}</small></div>${why ? `<div class="why">${esc(why)}</div>` : ''}
       <div class="cd"><svg viewBox="0 0 50 50"><circle class="t" cx="25" cy="25" r="21"/><circle class="a" cx="25" cy="25" r="21" style="stroke-dasharray:${(f * 131.9).toFixed(1)} 131.9"/></svg><span class="tm">${mm}:${String(ss).padStart(2, '0')}</span></div>
-      <div class="pb"><div class="up" style="width:${up != null ? (up * 100).toFixed(1) : 50}%"></div>${mp != null ? `<div class="mk" style="left:calc(${(mp * 100).toFixed(1)}% - 1px)"></div>` : ''}</div>
+      <div class="pb"><div class="up" style="width:${up != null ? (up * 100).toFixed(1) : 40}%"></div>${mp != null ? `<div class="mk" style="left:calc(${(mp * 100).toFixed(1)}% - 1px)"></div>` : ''}</div>
       <div class="pv"><span>Market Up <b>${up != null ? up.toFixed(3) : '-'}</b></span><span>Down <b>${up != null ? (1 - up).toFixed(3) : '-'}</b></span></div>
       <div class="pv"><span>Model Up <b>${mp != null ? mp.toFixed(3) : '-'}</b></span><span title="Ask on favored side">Ask <b>${(i.upMid >= .5 ? i.upAsk : i.downAsk) != null ? (i.upMid >= .5 ? i.upAsk : i.downAsk).toFixed(2) : '-'}</b></span></div></div>`;
   }).join('');

@@ -3,7 +3,7 @@
   "MODE": "paper",
   "VENUE": "international",
   "LIVE_ONLY": false,
-  "LIVE_VARIANT": "late70_tau50",
+  "LIVE_VARIANT": "late70_tau40",
   "LIVE_BANKROLL": 0,
   "LIVE_CONFIRM": "",
   "LIVE_OVERRIDE_BY_OWNER": {
@@ -27,7 +27,7 @@
   "GUARD_RECOVER_FRAC": 0.9,
   "PAPER80_BANKROLL": 10.0,
   "PAPER80_THRESH": 0.7,
-  "PAPER80_TAU_MAX": 50,
+  "PAPER80_TAU_MAX": 40,
   "PAPER80_MAX_SPREAD": 0.05,
   "PAPER80_STAKE_FRAC": 0.05,
   "PAPER80_TAU_MIN": 2,
