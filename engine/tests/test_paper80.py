@@ -25,6 +25,18 @@ class TestPaper80(unittest.TestCase):
             p.decide(st, ws)
         return st
 
+    def test_limit_has_3c_slippage_room(self):
+        self.assertEqual(p.SLIP, 0.03)
+        st = self.run_decide(book(0.14, 0.16), book(0.84, 0.86))
+        row = [json.loads(l) for l in open(os.path.join(self.tmp, "paper80_decisions.jsonl"))][-1]
+        self.assertAlmostEqual(row["limit"], 0.89, places=4)      # ask 0.86 + 3c
+        st = p.load_state()
+
+    def test_limit_never_above_cap(self):
+        st = self.run_decide(book(0.04, 0.06), book(0.93, 0.95))   # ask 0.95 -> limit stays at the 0.95 cap
+        row = [json.loads(l) for l in open(os.path.join(self.tmp, "paper80_decisions.jsonl"))][-1]
+        self.assertLessEqual(row["limit"], 0.95)
+
     def test_default_bank_is_10(self):
         self.assertEqual(p.load_state()["cash"], 10.0)
         self.assertEqual(p.BANK0, 10.0)
@@ -103,10 +115,10 @@ class TestPaper80(unittest.TestCase):
         st, posted = self.run_live(False, 0.5)
         self.assertEqual(posted, [])
 
-    def test_live_posts_with_cap_and_tick(self):
+    def test_live_posts_with_cap_and_slip(self):
         st, posted = self.run_live(False, 9.26)
         self.assertEqual(len(posted), 1)
-        self.assertAlmostEqual(posted[0]["limit"], 0.87)       # ask 0.86 + 1 tick
+        self.assertAlmostEqual(posted[0]["limit"], 0.89)       # ask 0.86 + 3c
         self.assertEqual(posted[0]["shares"], 5)               # 5% of $9.26 is below the 5-share minimum
         self.assertEqual(len(st["open"]), 1)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Tickwise late-favorite trader (PAPER by default, optional LIVE).
 Rule: anywhere from 20s down to 2s left in a Polymarket 5m crypto Up/Down window, if one side is >=0.80 (book mid) and its spread is <=5c,
-buy that side. Limit = best ask + 1 tick, never above PAPER80_PRICE_CAP (default 0.95). One position per market.
+buy that side. Limit = best ask + 3c (PAPER80_SLIP), never above PAPER80_PRICE_CAP (default 0.95). One position per market.
 Everything else is skipped. Stake = max(exchange minimum, 5% of equity).
 PAPER (default): no keys, fills simulated against the real public order book, starting bank PAPER80_BANKROLL (default $10).
 LIVE: only when config.json has MODE=live AND LIVE_CONFIRM=I_UNDERSTAND_REAL_MONEY. Orders go through the engine's
@@ -9,14 +9,14 @@ existing LiveExecutor (executors.py: FOK BUY with max_price=limit, exchange-conf
 gasless redeem of winners). Bank = real pUSD wallet balance. Every order is gated on: not geoblocked (rechecked before
 each window and each order), wallet covers the minimum order, price <= cap, spread <= max.
 Settings (config.json, all optional): MODE, LIVE_CONFIRM, LIVE_VARIANT, ENGINE_DIR, PAPER80_BANKROLL, PAPER80_THRESH,
-PAPER80_TAU_MAX, PAPER80_TAU_MIN, PAPER80_MAX_SPREAD, PAPER80_STAKE_FRAC, PAPER80_PRICE_CAP.
+PAPER80_TAU_MAX, PAPER80_TAU_MIN, PAPER80_MAX_SPREAD, PAPER80_STAKE_FRAC, PAPER80_PRICE_CAP, PAPER80_SLIP.
 Stop: create STOP or PAPER_STOP in this folder (the trader exits and its keep-alive will not relaunch it).
 """
 import os, sys, json, math, time, random, traceback, threading
 import requests
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "late80-v2-2026-12-03"
+VERSION = "late80-v3-2026-12-03"
 LOOPS = [0]; LAST_LAT = [0.0]
 def _cfg():
     try:
@@ -32,6 +32,7 @@ THRESH = _num("PAPER80_THRESH", 0.80, 0.5, 0.99)           # favorite probabilit
 TAU_MAX = _num("PAPER80_TAU_MAX", 20.0, 5.0, 120.0)        # decide only when time left <= this (seconds)
 MAX_SPREAD = _num("PAPER80_MAX_SPREAD", 0.05, 0.01, 0.5)   # favored-side bid/ask spread must be <= this
 PRICE_CAP = _num("PAPER80_PRICE_CAP", 0.95, 0.5, 0.99)     # never pay more than this per share
+SLIP = _num("PAPER80_SLIP", 0.03, 0.0, 0.10)               # FOK limit = best ask + SLIP (capped at PRICE_CAP): room for the book to tick up before the order lands
 LIVE = str(CFG.get("MODE", "paper")).lower() == "live" and CFG.get("LIVE_CONFIRM") == "I_UNDERSTAND_REAL_MONEY"
 VARIANT = str(CFG.get("LIVE_VARIANT") or "late80_tau20")
 # Tickwise app layout: live ledgers in live_ledgers/LIVE_<variant>, paper ledgers in v<digit>* folders
@@ -194,19 +195,34 @@ def live_exec():
     import executors, live_creds, fillmodel as fm
     class LateFavExecutor(executors.LiveExecutor):
         """Same post/confirm/ghost-check/redeem code as the engine; only the requote is replaced by this strategy's
-        price rule: limit = min(best ask + 1 tick, PRICE_CAP); size = intent size capped by depth at/below limit."""
+        price rule: limit = min(best ask + SLIP (3c), PRICE_CAP); size = intent size capped by depth at/below limit."""
         def _requote(self, i):
-            bk = self._book(i["token"], rest=True, max_age=0.5)
-            asks = (bk or {}).get("asks") or []; bids = (bk or {}).get("bids") or []
-            if not asks: return None, asks
-            ask = float(asks[0][0]); tick = float(i.get("tick", 0.01))
-            if ask > PRICE_CAP + 1e-9: return None, asks
-            if bids and ask - float(bids[0][0]) > MAX_SPREAD + 1e-9: return None, asks
-            limit = min(PRICE_CAP, round(ask + tick, 4))
+            # first attempt: reuse the book the scan JUST fetched (no extra ~0.5-2s REST round trip over the VPN before the post);
+            # retries after a FOK reject fetch a fresh book.
+            pre = i.pop("pre_book", None)
+            if pre and time.time() - pre["ts"] < 3.0: asks, bids, src = pre["asks"], pre["bids"], "scan"
+            else:
+                bk = self._book(i["token"], rest=True, max_age=0.5); src = "rest"
+                asks = (bk or {}).get("asks") or []; bids = (bk or {}).get("bids") or []
+            def rej(why): log(f"REQUOTE_REJECT {i.get('asset', '?')} {why} (book from {src})"); return None, asks
+            if not asks: return rej("no asks")
+            ask = float(asks[0][0])
+            if ask > PRICE_CAP + 1e-9: return rej(f"ask {ask} above cap")
+            if bids and ask - float(bids[0][0]) > MAX_SPREAD + 1e-9: return rej(f"spread {ask - float(bids[0][0]):.2f} too wide")
+            limit = min(PRICE_CAP, round(ask + SLIP, 4))
             cap = math.floor(fm.depth_at_or_below(asks, limit) + 1e-9)
             shares = min(int(i["shares"]), cap)
-            if shares < max(MIN_SHARES, int(i.get("minsz", 5))) or not fm.valid_order(shares, limit): return None, asks
+            if shares < max(MIN_SHARES, int(i.get("minsz", 5))) or not fm.valid_order(shares, limit): return rej(f"depth {cap}sh at or below {limit}")
             return (int(shares), float(limit), ask), asks
+        def _post_one(self, i):
+            t = time.time(); sig = float(i.get("signal_ts") or t)
+            try: r = super()._post_one(i)
+            except Exception as e:
+                log(f"ORDER POST {i.get('asset', '?')} {i.get('side')} {i.get('shares')}sh lim {i.get('limit')} decision->post {(t - sig) * 1000:.0f}ms EXCEPTION {type(e).__name__}"); raise
+            ok = isinstance(r, dict) and bool(r.get("success"))
+            msg = "" if ok else " " + str((r.get("errorMsg") if isinstance(r, dict) else r) or "")[:80]
+            log(f"ORDER POST {i.get('asset', '?')} {i.get('side')} {i.get('shares')}sh lim {i.get('limit')} decision->post {(t - sig) * 1000:.0f}ms post_rtt {(time.time() - t) * 1000:.0f}ms {'ACCEPTED' if ok else 'REJECTED' + msg}")
+            return r
     def bf(tokens, max_age=None, rest=None): return books(tokens)
     EX[0] = LateFavExecutor(live_creds.load(), books_fn=bf)
     return EX[0]
@@ -237,6 +253,7 @@ def redeem_pass(st):
     save_state(st); write_app_state(st)
 
 import collections
+SCAN = dict(ts=0.0, bk={})   # when the current scan's books came back, and those books (for the zero-refetch first post)
 WINS = dict(ws=None, done=set(), tries={}, last={}, gate_logged=set(), gates=collections.Counter())
 MAX_TRIES = 3   # FOK attempts per market per window (re-tried only while the setup still qualifies)
 
@@ -274,18 +291,20 @@ def live_batch(st, ws, cands):
     budget = st["cash"]; batch = []
     for p, m, side, ask, rec in cands:
         a = m["asset"]; WINS["tries"][a] = WINS["tries"].get(a, 0) + 1
-        limit = min(PRICE_CAP, round(ask + m["tick"], 4)); slip = max(0.0, limit - ask)
+        limit = min(PRICE_CAP, round(ask + SLIP, 4)); slip = max(0.0, limit - ask)
         sh = size_for(st["cash"], budget, ask, m["fee"], m["minsz"], slip)      # 5% of the real wallet, or the exchange minimum
         if sh <= 0:
             WINS["last"][a] = dict(rec, reason="insufficient_cash_for_min_order", ask=ask, cash=round(budget, 4)); continue
         budget -= sh * limit + fee_usdc(sh, limit, m["fee"])
         # executor retries a rejected FOK only while its own tau >= 12s; give it end+10 so retries run down to ~2s left
         batch.append((p, m, side, ask, rec, sh, limit, dict(token=m[side], cid=m["cid"], side=side, end=m["end"] + 10, rate=m["fee"], tick=m["tick"], minsz=m["minsz"],
-                      shares=sh, limit=limit, p_side=p, edge=0.0, cash=budget, equity=st["cash"], signal_ts=now(), neg_risk=False)))
+                      shares=sh, limit=limit, p_side=p, edge=0.0, cash=budget, equity=st["cash"], signal_ts=SCAN["ts"], neg_risk=False,
+                      asset=a, pre_book=(lambda b: dict(asks=b["asks"], bids=b["bids"], ts=SCAN["ts"]) if b else None)(SCAN["bk"].get(m[side])))))
     if not batch: return
     if not geo_ok_cached():
         for b in batch: WINS["last"][b[1]["asset"]] = dict(b[4], reason="geoblocked")
         return
+    t_exec = now()
     try: res = live_exec().execute([b[7] for b in batch])
     except Exception as e: res = [dict(ok=False, reason=f"post error {type(e).__name__}")] * len(batch)
     WAL["ts"] = 0
@@ -295,7 +314,7 @@ def live_batch(st, ws, cands):
             rsn = (r or {}).get("reason") or "Missed fill, price moved"
             emit(dict(rec, action="no_fill", reason=rsn, shares=sh, limit=limit, ask=ask))
             ledger_append(dict(type="miss", asset=a, slug=m["slug"], cid=m["cid"], side=side, dec_ask=ask, shares=sh, reason=rsn))
-            log(f"LIVE NO_FILL {a} {side} {sh}sh lim {limit} tau {m['end']-now():.1f}: {rsn}")
+            log(f"LIVE NO_FILL {a} {side} {sh}sh lim {limit} tau {m['end']-now():.1f} (decision tau {rec.get('tau')}, books->execute {(t_exec - SCAN['ts']) * 1000:.0f}ms, execute {(now() - t_exec) * 1000:.0f}ms): {rsn}")
             WINS["last"][a] = dict(rec, reason="no_fill"); continue
         fsh = float(r["shares"]); cost = float(r["cost"]); fee = float(r.get("fee") or 0)
         st["cash"] = max(0.0, st["cash"] - cost - fee)
@@ -331,6 +350,7 @@ def decide(st, ws):
     try: bk = books([m[s] for m in mkts for s in ("Up", "Down")])
     except Exception as e:
         gate_note(ws, "books", f"books err {type(e).__name__}"); return
+    SCAN.update(ts=now(), bk=bk)
     cands = []; PRE = []
     for m in mkts:
         tau = m["end"] - now()
@@ -354,7 +374,7 @@ def decide(st, ws):
         if LIVE and p >= THRESH - 0.05:
             sb0 = bk.get(m[side])
             if sb0 and sb0["asks"] and sb0["asks"][0][0] <= PRICE_CAP:
-                a0 = sb0["asks"][0][0]; lim0 = min(PRICE_CAP, round(a0 + m["tick"], 4))
+                a0 = sb0["asks"][0][0]; lim0 = min(PRICE_CAP, round(a0 + SLIP, 4))
                 n0 = size_for(st["cash"], st["cash"], a0, m["fee"], m["minsz"], max(0.0, lim0 - a0))
                 if n0 > 0: PRE.append((m[side], n0, lim0))
         if p < THRESH: skip(f"below_{THRESH:.2f}"); continue
@@ -374,11 +394,11 @@ def decide(st, ws):
     for p, m, side, ask, rec in cands:
         a = m["asset"]; WINS["tries"][a] = WINS["tries"].get(a, 0) + 1
         eq = st["cash"] + sum(o["cost"] + o["fee"] for o in st["open"])
-        limit = min(PRICE_CAP, round(ask + m["tick"], 4)); slip = max(0.0, limit - ask)
+        limit = min(PRICE_CAP, round(ask + SLIP, 4)); slip = max(0.0, limit - ask)
         sh = size_for(eq, st["cash"], ask, m["fee"], m["minsz"], slip)
         if sh <= 0:
             WINS["last"][a] = dict(rec, reason="insufficient_cash_for_min_order", ask=ask, cash=round(st["cash"], 4)); continue
-        # PAPER: simulated latency, then re-fetch the book and FOK at decision ask + 1 tick (capped)
+        # PAPER: simulated latency, then re-fetch the book and FOK at decision ask + SLIP (capped)
         time.sleep(random.uniform(*LAT))
         try: b2 = books([m[side]]).get(m[side])
         except Exception as e:
@@ -497,7 +517,7 @@ def main():
             st.update(cash=bal, bank0=bal, live_started=time.strftime('%Y-%m-%d %H:%M:%S'))
     save_state(st); write_app_state(st); HB["state"] = "running"
     if LIVE and WAL["pusd"] is not None: ledger_append(dict(type="recon", wallet_pusd=round(WAL["pusd"], 6), note="trader start: wallet read from the exchange"))
-    log(f"START {VERSION} {'LIVE (real money)' if LIVE else 'PAPER'} pid={os.getpid()} bank={st['cash']:.2f} open={len(st['open'])} rule: fav>={THRESH} tau<={TAU_MAX}s spread<={MAX_SPREAD} limit=ask+1tick cap {PRICE_CAP} stake=max(min order,{STAKE_FRAC:.0%})"
+    log(f"START {VERSION} {'LIVE (real money)' if LIVE else 'PAPER'} pid={os.getpid()} bank={st['cash']:.2f} open={len(st['open'])} rule: fav>={THRESH} tau<={TAU_MAX}s spread<={MAX_SPREAD} limit=ask+{SLIP:g} cap {PRICE_CAP} stake=max(min order,{STAKE_FRAC:.0%})"
         + (f" geoblocked={GEO['blocked']} ({GEO['country']}) wallet={WAL['pusd']}" if LIVE else ""))
     last_hb = 0
     while True:
