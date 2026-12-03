@@ -101,7 +101,7 @@ jobs:
           name: Tickwise ${{ github.ref_name }}
           files: desktop/dist/TickwiseSetup.exe
           body: |
-            **Tickwise ${{ github.ref_name }}** — late-favorite strategy, now with a live mode. From 20 s down to 2 s left in a 5-minute window, it buys whichever side (Up or Down) is 80% or more. Spread must be 5c or less, the order is FOK at ask + 1 tick, capped at 95c, with one position per market and size = max(exchange minimum, 5% of the bank). New installs start in PAPER with a $10 bank. Live mode uses your real pUSD wallet and shows it in the app. It does not post while geoblocked and skips cleanly while the wallet is below the minimum order. Also: a 2 s heartbeat (no false 'stale'), pre-signed orders, fast book polling, concurrent posting and latency logging.
+            **Tickwise ${{ github.ref_name }}** — late-favorite strategy, now with a live mode. From 20 s down to 2 s left in a 5-minute window, it buys whichever side (Up or Down) is 80% or more. Spread must be 5c or less, the order is FOK at ask + 1 tick, capped at 95c, with one position per market and size = max(exchange minimum, 5% of the bank). New installs start in PAPER with a $10 bank. Live mode uses your real pUSD wallet and shows it in the app. It does not post while geoblocked and skips cleanly while the wallet is below the minimum order. Also: a 2 s heartbeat from its own thread (no false 'stale'). Geoblock and wallet checks now run in a background thread so the entry scan never waits on them. Plus pre-signed orders, fast book polling, concurrent posting and latency logging.
 
             Windows 11: `TickwiseSetup.exe`. macOS 11+ (Apple Silicon and Intel): `Tickwise.dmg`, attached by the macOS build a few minutes later.
 

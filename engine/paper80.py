@@ -164,6 +164,23 @@ def geo_check(max_age=10.0):
     if GEO["blocked"] != prev: log(f"GEO {'BLOCKED - live orders paused' if GEO['blocked'] else 'ok - live orders allowed'} (country {GEO['country']})")
     return not GEO["blocked"]
 
+def geo_ok_cached(max_age=20.0):
+    """Non-blocking: uses the background geoblock check. Fails closed if the last check is older than max_age."""
+    return GEO["blocked"] is False and now() - GEO["ts"] < max_age
+
+def live_background():
+    """Background refresh of geoblock (every 5s) and real wallet balance (every 10s, or right after a fill/settle),
+    so the trading scan never waits on these HTTP calls (~0.4-1.3s each over the VPN)."""
+    def run():
+        while True:
+            try: geo_check(max_age=0)
+            except Exception: pass
+            try:
+                if now() - WAL["ts"] > 10: wallet(max_age=0)
+            except Exception: pass
+            time.sleep(5.0 if WAL["ts"] else 1.0)
+    threading.Thread(target=run, daemon=True).start()
+
 def live_exec():
     if EX[0] is not None: return EX[0]
     if ENGINE_DIR not in sys.path: sys.path.insert(0, ENGINE_DIR)
@@ -257,7 +274,7 @@ def live_batch(st, ws, cands):
         batch.append((p, m, side, ask, rec, sh, limit, dict(token=m[side], cid=m["cid"], side=side, end=m["end"] + 10, rate=m["fee"], tick=m["tick"], minsz=m["minsz"],
                       shares=sh, limit=limit, p_side=p, edge=0.0, cash=budget, equity=st["cash"], signal_ts=now(), neg_risk=False)))
     if not batch: return
-    if not geo_check(max_age=10):
+    if not geo_ok_cached():
         for b in batch: WINS["last"][b[1]["asset"]] = dict(b[4], reason="geoblocked")
         return
     try: res = live_exec().execute([b[7] for b in batch])
@@ -294,9 +311,9 @@ def decide(st, ws):
     mkts = [m for m in (market(a, ws) for a in ASSETS) if m and m["asset"] not in WINS["done"]]
     if not mkts: return
     if LIVE:
-        if not geo_check(max_age=10):
-            gate_note(ws, "geo", f"skipping - geoblocked ({GEO['country']}), no live orders"); return
-        bal = wallet(max_age=20)
+        if not geo_ok_cached():
+            gate_note(ws, "geo", f"skipping - geoblocked or geo check stale ({GEO['country']}), no live orders"); return
+        bal = WAL["pusd"]
         if bal is None:
             gate_note(ws, "wal", "skipping - wallet balance unavailable"); return
         st["cash"] = bal
@@ -462,7 +479,7 @@ def main():
     hb_thread()                       # heartbeat from the first second, before any network setup
     st = load_state(); HB["st"] = st
     if LIVE:
-        live_exec(); geo_check(max_age=0); bal = wallet(max_age=0)
+        live_exec(); geo_check(max_age=0); bal = wallet(max_age=0); live_background()
         if not st.get("n_trades") and bal is not None and not st.get("live_started"):
             st.update(cash=bal, bank0=bal, live_started=time.strftime('%Y-%m-%d %H:%M:%S'))
     save_state(st); write_app_state(st); HB["state"] = "running"
@@ -477,7 +494,6 @@ def main():
                 log("STOP file present -> exiting"); HB["state"] = "stopped"; hb(st, "stopped"); return
             if tau <= 60 and tau > TAU_MAX:
                 for a in ASSETS: market(a, ws)      # prewarm market metadata
-                if LIVE: geo_check(max_age=30); wallet(max_age=30)
             if TAU_MIN <= tau <= TAU_MAX:
                 decide(st, ws)
             elif WINS["ws"] is not None and (WINS["ws"] != ws or tau < TAU_MIN):
@@ -487,7 +503,6 @@ def main():
             if LIVE and EX[0] is not None and now() - LAST_LAT[0] > 600:
                 LAST_LAT[0] = now(); ls = EX[0].latency_stats()
                 log(f"LATENCY signal-to-post n={ls['n']} p50={ls['p50']}ms p95={ls['p95']}ms; clob warm rtt {EX[0].warm_rtt}ms" if ls else f"LATENCY no orders yet; clob warm rtt {EX[0].warm_rtt}ms")
-            if LIVE and now() - WAL["ts"] > 20: wallet(max_age=20)      # app shows the wallet as fresh only if < 30s old
             if len(MK) > 200:
                 for k in [k for k in MK if k[1] < ws - 900]: MK.pop(k, None)
         except Exception:

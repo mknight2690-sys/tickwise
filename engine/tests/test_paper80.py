@@ -87,7 +87,7 @@ class TestPaper80(unittest.TestCase):
             def execute(self, intents): posted.extend(intents); return [dict(ok=True, shares=intents[0]["shares"], cost=intents[0]["shares"] * 0.86, fee=0.0, order_id="x", est=False)]
             def wallet_balance(self): return bal
         with mock.patch.object(p, "LIVE", True), mock.patch.object(p, "live_exec", lambda: FakeEx()), \
-             mock.patch.object(p, "geo_check", lambda max_age=10: not geo_blocked), mock.patch.object(p, "wallet", lambda max_age=20: bal):
+             mock.patch.object(p, "geo_ok_cached", lambda max_age=20: not geo_blocked), mock.patch.dict(p.WAL, {"pusd": bal, "ts": p.now()}):
             st = self.run_decide(book(0.14, 0.16), book(0.84, 0.86))
         return st, posted
 
