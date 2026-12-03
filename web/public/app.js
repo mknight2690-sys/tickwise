@@ -174,7 +174,7 @@ async function refresh() { try { render(await tw.status(ledId)); } catch (e) { f
 function winStatus(i, tau) {
   // Highlight and threshold come from the trader's config (PAPER80_TAU_MAX / PAPER80_THRESH / PAPER80_TAU_MIN / PAPER80_PRICE_CAP), not hardcoded.
   const r = (typeof S !== 'undefined' && S && S.rule) || {};
-  const tauMax = Number(r.tauMax) > 0 ? Number(r.tauMax) : 40;
+  const tauMax = Number(r.tauMax) > 0 ? Number(r.tauMax) : 30;
   const tauMin = Number(r.tauMin) > 0 ? Number(r.tauMin) : 2;
   const thresh = Number(r.thresh) > 0 ? Number(r.thresh) : 0.70;
   const cap = Number(r.priceCap) > 0 ? Number(r.priceCap) : 0.95;

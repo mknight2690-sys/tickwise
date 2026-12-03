@@ -211,7 +211,7 @@ function venueOf(cfg) { return /^\s*(us|usa|polymarket[ .]us)\s*$/i.test(String(
 
 function ruleFromCfg(cfg) {
   const thresh = Number(cfg.PAPER80_THRESH) || 0.70;
-  const tauMax = Number(cfg.PAPER80_TAU_MAX) || 40;
+  const tauMax = Number(cfg.PAPER80_TAU_MAX) || 30;
   const tauMin = Number(cfg.PAPER80_TAU_MIN) || 2;
   const cap = Number(cfg.PAPER80_PRICE_CAP) || 0.95;
   const slip = Number(cfg.PAPER80_SLIP) || 0.03;
