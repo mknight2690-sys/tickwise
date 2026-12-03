@@ -172,18 +172,24 @@ async function refresh() { try { render(await tw.status(ledId)); } catch (e) { f
 
 /* ---------- live windows ---------- */
 function winStatus(i, tau) {
-  // Late-favorite rule: 70%+ to EITHER side (Up or Down), entries from 30s left down to 2s left, ask <= 95c cap, spread <= 5c.
+  // Highlight and threshold come from the trader's config (PAPER80_TAU_MAX / PAPER80_THRESH / PAPER80_TAU_MIN / PAPER80_PRICE_CAP), not hardcoded.
+  const r = (typeof S !== 'undefined' && S && S.rule) || {};
+  const tauMax = Number(r.tauMax) > 0 ? Number(r.tauMax) : 30;
+  const tauMin = Number(r.tauMin) > 0 ? Number(r.tauMin) : 2;
+  const thresh = Number(r.thresh) > 0 ? Number(r.thresh) : 0.70;
+  const cap = Number(r.priceCap) > 0 ? Number(r.priceCap) : 0.95;
+  const pct = Math.round(thresh * 100);
   const up = i.upMid, fav = up == null ? null : (up >= .5 ? 'Up' : 'Down'), pFav = up == null ? null : Math.max(up, 1 - up);
   const favAsk = fav === 'Up' ? i.upAsk : i.downAsk;
   const held = L && L.open.some(o => o.market === i.slug);
   if (held) return ['held', 'POSITION OPEN', 'Already holding this market'];
   if (tau <= 0) return ['', 'RESOLVING', 'Window is over — waiting for the official result'];
-  if (tau > 30) return [pFav != null && pFav >= .70 ? 'arm' : '', 'WAITING', 'Entry window opens with 30 seconds left (70%+ either side)'];
-  if (tau < 2) return ['', 'CLOSING', 'Under 2s left — an order could not post before the close'];
-  const lab = '0–30s ENTRY WINDOW';
+  if (tau > tauMax) return [pFav != null && pFav >= thresh ? 'arm' : '', 'WAITING', 'Entry window opens with ' + tauMax + ' seconds left (' + pct + '%+ either side)'];
+  if (tau < tauMin) return ['', 'CLOSING', 'Under ' + tauMin + 's left — an order could not post before the close'];
+  const lab = '0–' + tauMax + 's ENTRY WINDOW';
   if (pFav == null) return ['', lab, 'Watching the book (no two-sided price)'];
-  if (pFav < .70) return ['', lab, fav + ' ' + Math.round(pFav * 100) + '% — below 70%'];
-  if (favAsk != null && favAsk > .95) return ['', lab, 'Ask ' + Math.round(favAsk * 100) + '¢ is above the 95¢ cap'];
+  if (pFav < thresh) return ['', lab, fav + ' ' + Math.round(pFav * 100) + '% — below ' + pct + '%'];
+  if (favAsk != null && favAsk > cap) return ['', lab, 'Ask ' + Math.round(favAsk * 100) + '¢ is above the ' + Math.round(cap * 100) + '¢ cap'];
   return ['zone', lab, 'Setup: ' + fav + ' ' + Math.round(pFav * 100) + '%' + (favAsk != null ? ' · ask ' + Math.round(favAsk * 100) + '¢' : '')];
 }
 function renderWins() {
