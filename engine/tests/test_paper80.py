@@ -1,4 +1,4 @@
-"""Offline unit tests for the late-favorite trader (paper80.py): rule (either side), entry window 30s..2s, spread filter, 95c cap, default 70% favorite,
+"""Offline unit tests for the late-favorite trader (paper80.py): rule (either side), entry window 40s..2s, spread filter, 95c cap, default 70% favorite,
 sizing, $10 default paper bank, geoblock gate and wallet gate for live mode (fake executor - nothing is ever posted).
 No network, no keys. Run: python -m unittest discover -s tests -v   (from the engine folder)"""
 import os, sys, json, tempfile, unittest
@@ -38,9 +38,9 @@ class TestPaper80(unittest.TestCase):
         row = [json.loads(l) for l in open(os.path.join(self.tmp, "paper80_decisions.jsonl"))][-1]
         self.assertLessEqual(row["limit"], 0.95)
 
-    def test_defaults_are_70_and_30(self):
+    def test_defaults_are_70_and_40(self):
         self.assertEqual(p.THRESH, 0.70)
-        self.assertEqual(p.TAU_MAX, 30.0)
+        self.assertEqual(p.TAU_MAX, 40.0)
 
     def test_default_bank_is_10(self):
         self.assertEqual(p.load_state()["cash"], 10.0)
@@ -71,8 +71,8 @@ class TestPaper80(unittest.TestCase):
         st = self.run_decide(book(0.01, 0.03), book(0.64, 0.97))   # mid 0.805 but spread 33c
         self.assertEqual(st["open"], [])
 
-    def test_skips_when_more_than_30s_left(self):
-        st = self.run_decide(book(0.14, 0.16), book(0.84, 0.86), tau=35)
+    def test_skips_when_more_than_40s_left(self):
+        st = self.run_decide(book(0.14, 0.16), book(0.84, 0.86), tau=60)
         self.assertEqual(st["open"], [])
 
     def test_sizing_min_order_or_5pct(self):
