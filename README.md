@@ -39,6 +39,16 @@ These are the defaults in `config.example.json` (copied to `config.json` by setu
 | `FADE_OPP_ASK_MAX` | `0` | Skips a side when the opposite side is already priced at or above this. Off by default (Nov 28 live defaults). | e.g. `0.8` to skip when the other side is at 80¢ or more. |
 | `MAX_LIVE_PER_WINDOW` | `0` | Max live positions per 5-minute window (`0` = unlimited). Editable in Settings. | |
 
+## Late-favorite paper mode ($10 default bank)
+
+`engine/paper80.py` is a standalone **paper-only** strategy runner. It has no wallet, no keys and no order code: every request goes through a guard that only allows public read endpoints (market lookup, order books, market resolution), and fills are simulated against the real order book (half of displayed depth, ask plus one tick, taker fee, 1-2.5 s simulated latency).
+
+- **Rule:** when 20 seconds or less are left in a 5-minute crypto Up/Down window, and one side's book mid is **80% or more** and that side's bid/ask spread is 5c or less, paper-buy that side. Everything else is skipped and logged.
+- **Bank and size:** starts with a **$10** paper bank (`PAPER80_BANKROLL` in `config.json`, default 10). Each trade is the larger of the exchange minimum (5 shares) or 5% of equity.
+- **Other settings (optional):** `PAPER80_THRESH` (0.80), `PAPER80_TAU_MAX` (20 seconds), `PAPER80_MAX_SPREAD` (0.05), `PAPER80_STAKE_FRAC` (0.05). To restart with a new bank, stop it and delete `paper80_state.json` and the `v80_late80_tau20` folder.
+- **Run:** `python paper80.py` (or `paper80.ps1` on Windows for a keep-alive loop; `paper80_stop.ps1` or a `PAPER_STOP` file stops it). It writes `engine.log`, `heartbeat.json`, `engine.pid` and a `v80_late80_tau20` paper ledger in the same format the Tickwise app reads, so point the app at the folder to see PAPER mode, the bankroll and the trades. It refuses to start while the main engine is running in the same folder, so there is never more than one trader.
+- Decisions and results are also written to `paper80_decisions.jsonl`.
+
 ## Install on Windows 11
 
 Windows 10 is not supported.

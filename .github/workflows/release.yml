@@ -101,7 +101,7 @@ jobs:
           name: Tickwise ${{ github.ref_name }}
           files: desktop/dist/TickwiseSetup.exe
           body: |
-            **Tickwise ${{ github.ref_name }}** — Nov 28 live defaults (10% stake, no entry floor, fade/longshot/guard off) and the post-inception stale/heartbeat fix.
+            **Tickwise ${{ github.ref_name }}** — new **late-favorite paper mode**: with 20 s or less left in a 5-minute window, paper-buy the side that is 80% or more likely (book mid, spread 5c or less) and skip everything else. Starting paper bank is configurable (default $10). Paper only: no keys, no orders. Live defaults unchanged (Nov 28 live defaults, stale/heartbeat fix).
 
             Windows 11: `TickwiseSetup.exe`. macOS 11+ (Apple Silicon and Intel): `Tickwise.dmg`, attached by the macOS build a few minutes later.
 

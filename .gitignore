@@ -29,3 +29,9 @@ desktop/engine/
 *.bak*
 engine/voice/data/
 voice/data/
+paper80.pid
+paper80_state.json*
+paper80_decisions.jsonl
+paper80_status.json
+PAPER_STOP
+v80_*/
