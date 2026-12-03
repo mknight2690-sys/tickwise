@@ -1,4 +1,5 @@
-"""Offline unit tests for the late-favorite paper trader (paper80.py): rule, spread filter, sizing, $10 default bank, paper-only guard.
+"""Offline unit tests for the late-favorite trader (paper80.py): rule (either side), entry window 20s..2s, spread filter, 95c cap,
+sizing, $10 default paper bank, geoblock gate and wallet gate for live mode (fake executor - nothing is ever posted).
 No network, no keys. Run: python -m unittest discover -s tests -v   (from the engine folder)"""
 import os, sys, json, tempfile, unittest
 from unittest import mock
@@ -11,7 +12,7 @@ def book(bid, ask, size=200):
 class TestPaper80(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(); self._b = p.BASE; p.BASE = self.tmp; p.STATE = os.path.join(self.tmp, "paper80_state.json")
-        p.MK.clear()
+        p.MK.clear(); p.WINS.update(ws=None, done=set(), tries={}, last={}, gate_logged=set())
     def tearDown(self): p.BASE = self._b
 
     def run_decide(self, up, dn, tau=15.0):
@@ -57,10 +58,56 @@ class TestPaper80(unittest.TestCase):
             with self.assertRaises(RuntimeError): p.guarded_request("POST", url, json={})
         with self.assertRaises(RuntimeError): p.guarded_request("DELETE", "https://clob.polymarket.com/books")
 
-    def test_no_order_or_key_code(self):
-        src = open(os.path.join(os.path.dirname(p.__file__), "paper80.py"), encoding="utf-8").read()
-        for bad in ("py_clob_client", "live_creds", "poly_clob", "executors", "private_key"):
-            self.assertNotIn("import " + bad, src); self.assertNotIn("from " + bad, src)
+    def test_buys_up_side_too(self):
+        st = self.run_decide(book(0.84, 0.86), book(0.14, 0.16))
+        self.assertEqual(st["open"][0]["side"], "Up")
+
+    def test_enters_with_few_seconds_left(self):
+        st = self.run_decide(book(0.14, 0.16), book(0.84, 0.86), tau=4.0)
+        self.assertEqual(len(st["open"]), 1)
+        self.assertEqual(p.TAU_MIN, 2.0)
+
+    def test_skips_under_2s(self):
+        st = self.run_decide(book(0.14, 0.16), book(0.84, 0.86), tau=1.0)
+        self.assertEqual(st["open"], [])
+
+    def test_price_cap(self):
+        self.assertEqual(p.PRICE_CAP, 0.95)
+        st = self.run_decide(book(0.02, 0.04), book(0.95, 0.96))   # ask 96c > 95c cap
+        self.assertEqual(st["open"], [])
+
+    def test_paper_mode_never_builds_executor(self):
+        self.assertFalse(p.LIVE)
+        self.run_decide(book(0.14, 0.16), book(0.84, 0.86))
+        self.assertIsNone(p.EX[0])
+
+    def run_live(self, geo_blocked, bal):
+        posted = []
+        class FakeEx:
+            def execute(self, intents): posted.extend(intents); return [dict(ok=True, shares=intents[0]["shares"], cost=intents[0]["shares"] * 0.86, fee=0.0, order_id="x", est=False)]
+            def wallet_balance(self): return bal
+        with mock.patch.object(p, "LIVE", True), mock.patch.object(p, "live_exec", lambda: FakeEx()), \
+             mock.patch.object(p, "geo_check", lambda max_age=10: not geo_blocked), mock.patch.object(p, "wallet", lambda max_age=20: bal):
+            st = self.run_decide(book(0.14, 0.16), book(0.84, 0.86))
+        return st, posted
+
+    def test_live_geoblocked_posts_nothing(self):
+        st, posted = self.run_live(True, 50.0)
+        self.assertEqual(posted, []); self.assertEqual(st["open"], [])
+
+    def test_live_low_wallet_posts_nothing(self):
+        st, posted = self.run_live(False, 0.5)
+        self.assertEqual(posted, [])
+
+    def test_live_posts_with_cap_and_tick(self):
+        st, posted = self.run_live(False, 9.26)
+        self.assertEqual(len(posted), 1)
+        self.assertAlmostEqual(posted[0]["limit"], 0.87)       # ask 0.86 + 1 tick
+        self.assertEqual(posted[0]["shares"], 5)               # 5% of $9.26 is below the 5-share minimum
+        self.assertEqual(len(st["open"]), 1)
+
+    def test_live_needs_confirm(self):
+        self.assertFalse(p.LIVE)   # repo default config has no MODE=live + LIVE_CONFIRM
 
 if __name__ == "__main__":
     unittest.main()

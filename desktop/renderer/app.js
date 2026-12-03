@@ -172,22 +172,19 @@ async function refresh() { try { render(await tw.status(ledId)); } catch (e) { f
 
 /* ---------- live windows ---------- */
 function winStatus(i, tau) {
-  const fav = i.upMid == null ? null : (i.upMid >= .5 ? 'Up' : 'Down'), favAsk = fav === 'Up' ? i.upAsk : i.downAsk;
-  const pUp = i.modelLo != null ? i.modelLo : i.modelP, pDn = i.modelHi != null ? 1 - i.modelHi : (i.modelP != null ? 1 - i.modelP : null);
-  const pBest = (pUp != null && pDn != null) ? Math.max(pUp, pDn) : (fav === 'Up' ? pUp : pDn);
-  const askBest = (pBest != null && pUp != null && pBest === pUp) ? i.upAsk : i.downAsk;
+  // Late-favorite rule: 80%+ to EITHER side (Up or Down), entries from 20s left down to 2s left, ask <= 95c cap, spread <= 5c.
+  const up = i.upMid, fav = up == null ? null : (up >= .5 ? 'Up' : 'Down'), pFav = up == null ? null : Math.max(up, 1 - up);
+  const favAsk = fav === 'Up' ? i.upAsk : i.downAsk;
   const held = L && L.open.some(o => o.market === i.slug);
   if (held) return ['held', 'POSITION OPEN', 'Already holding this market'];
   if (tau <= 0) return ['', 'RESOLVING', 'Window is over — waiting for the official result'];
-  if (tau < 15) return ['', 'TOO LATE', 'Under 15s left — this strategy does not enter this late'];
-  if (tau > 80) return [tau <= 160 && favAsk != null && favAsk >= .72 ? 'arm' : '', 'WAITING', 'Decision window opens with 80 seconds left'];
-  const windowLab = '15–80s WINDOW';
-  if (favAsk != null && favAsk >= .97) return ['', windowLab, 'No edge: market already ' + Math.round(favAsk * 100) + '¢'];
-  if (pBest != null && pBest < 0.80) return ['', windowLab, 'Model not confident (<80%)'];
-  if (askBest != null && askBest > 0.92) return ['', windowLab, 'No edge: ask already ' + Math.round(askBest * 100) + '¢'];
-  if (pBest != null && askBest != null && (pBest - askBest) < 0.03) return ['', windowLab, 'No edge after fees'];
-  if (pBest != null && askBest != null) return ['zone', windowLab, 'Setup: model ' + Math.round(pBest * 100) + '% vs ask ' + Math.round(askBest * 100) + '¢'];
-  return ['', windowLab, 'Watching the book'];
+  if (tau > 20) return [pFav != null && pFav >= .80 ? 'arm' : '', 'WAITING', 'Entry window opens with 20 seconds left (80%+ either side)'];
+  if (tau < 2) return ['', 'CLOSING', 'Under 2s left — an order could not post before the close'];
+  const lab = '0–20s ENTRY WINDOW';
+  if (pFav == null) return ['', lab, 'Watching the book (no two-sided price)'];
+  if (pFav < .80) return ['', lab, fav + ' ' + Math.round(pFav * 100) + '% — below 80%'];
+  if (favAsk != null && favAsk > .95) return ['', lab, 'Ask ' + Math.round(favAsk * 100) + '¢ is above the 95¢ cap'];
+  return ['zone', lab, 'Setup: ' + fav + ' ' + Math.round(pFav * 100) + '%' + (favAsk != null ? ' · ask ' + Math.round(favAsk * 100) + '¢' : '')];
 }
 function renderWins() {
   if (!WIN || !WIN.items.length) { renderWins._h = null; $('wgrid').innerHTML = `<div class="empty">${WIN ? 'No live 5-minute markets found right now.' : 'Loading live markets…'}</div>`; return; }

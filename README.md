@@ -39,15 +39,42 @@ These are the defaults in `config.example.json` (copied to `config.json` by setu
 | `FADE_OPP_ASK_MAX` | `0` | Skips a side when the opposite side is already priced at or above this. Off by default (Nov 28 live defaults). | e.g. `0.8` to skip when the other side is at 80¢ or more. |
 | `MAX_LIVE_PER_WINDOW` | `0` | Max live positions per 5-minute window (`0` = unlimited). Editable in Settings. | |
 
-## Late-favorite paper mode ($10 default bank)
+## Late-favorite strategy (default): paper by default, optional live
 
-`engine/paper80.py` is a standalone **paper-only** strategy runner. It has no wallet, no keys and no order code: every request goes through a guard that only allows public read endpoints (market lookup, order books, market resolution), and fills are simulated against the real order book (half of displayed depth, ask plus one tick, taker fee, 1-2.5 s simulated latency).
+New installs run `engine/paper80.py` (`"STRATEGY": "late80"` in `config.json`; the watchdog starts it instead of `engine.py`). Set `"STRATEGY": "engine"` to use the original engine.
 
-- **Rule:** when 20 seconds or less are left in a 5-minute crypto Up/Down window, and one side's book mid is **80% or more** and that side's bid/ask spread is 5c or less, paper-buy that side. Everything else is skipped and logged.
-- **Bank and size:** starts with a **$10** paper bank (`PAPER80_BANKROLL` in `config.json`, default 10). Each trade is the larger of the exchange minimum (5 shares) or 5% of equity.
-- **Other settings (optional):** `PAPER80_THRESH` (0.80), `PAPER80_TAU_MAX` (20 seconds), `PAPER80_MAX_SPREAD` (0.05), `PAPER80_STAKE_FRAC` (0.05). To restart with a new bank, stop it and delete `paper80_state.json` and the `v80_late80_tau20` folder.
-- **Run:** `python paper80.py` (or `paper80.ps1` on Windows for a keep-alive loop; `paper80_stop.ps1` or a `PAPER_STOP` file stops it). It writes `engine.log`, `heartbeat.json`, `engine.pid` and a `v80_late80_tau20` paper ledger in the same format the Tickwise app reads, so point the app at the folder to see PAPER mode, the bankroll and the trades. It refuses to start while the main engine is running in the same folder, so there is never more than one trader.
-- Decisions and results are also written to `paper80_decisions.jsonl`.
+- **Rule:** from **20 seconds down to 2 seconds** left in a 5-minute crypto Up/Down window (BTC, ETH, SOL, XRP, DOGE, BNB, HYPE), buy **whichever side, Up or Down,** has a book mid of **80% or more**. That side's bid/ask spread must be 5c or less. The order is a fill-or-kill limit at **best ask + 1 tick, never above 0.95**. At 0.95 a win returns about 5% and a loss costs 100%, so higher prices need a hit rate above 95% just to break even. Each market gets at most one position. Everything else is skipped and logged.
+- **Size:** the larger of the exchange minimum (5 shares, $1) or 5% of the bank.
+- **Paper (default):** this mode uses no keys. Fills are simulated against the real order book. The starting bank is `PAPER80_BANKROLL`, default **$10**.
+- **Live:** set `"MODE": "live"` and `"LIVE_CONFIRM": "I_UNDERSTAND_REAL_MONEY"`, and add your keys in the Vault. The bank is your **real pUSD wallet balance**, read from the exchange and shown in the app. Orders go through the engine's existing live executor (`executors.py`):
+  - It signs and posts FOK orders with `max_price` set to the limit.
+  - Fills are confirmed from the exchange response, or from the Data API activity if a response is unclear.
+  - Settlement comes from the CLOB market resolution.
+  - Winners are redeemed gaslessly.
+- **Live safety gates:**
+  - Every window and every order re-checks the geoblock. Nothing is posted while blocked.
+  - It skips cleanly while the wallet is below the minimum order, and starts trading on its own once funds arrive.
+  - It only touches its own FOK orders.
+  - A `STOP` file (the app's Stop button) stops it, and the watchdog never relaunches it while `STOP` exists.
+- **Speed:**
+  - Market and token IDs are fetched before the window.
+  - The CLOB client stays warm through a keep-alive.
+  - Orders for near-qualifying setups are pre-signed.
+  - The order books are polled about every 0.15 s inside the entry window.
+  - All qualifying coins are posted concurrently.
+  - Signal-to-post and decision-to-confirmed latencies are logged.
+- **App:** it writes a 2-second heartbeat from its own thread, so the app never shows the trader as stale. The heartbeat also carries the live wallet balance. The trader writes ledgers in the format the app reads: `live_ledgers/LIVE_late80_tau20` when live, `v80_late80_tau20` when paper. The live-window cards show the 20 s→2 s entry window and the 80% / 95c rule.
+- **Settings (`config.json`):**
+  - `PAPER80_THRESH` (0.80)
+  - `PAPER80_TAU_MAX` (20)
+  - `PAPER80_TAU_MIN` (2)
+  - `PAPER80_MAX_SPREAD` (0.05)
+  - `PAPER80_PRICE_CAP` (0.95)
+  - `PAPER80_STAKE_FRAC` (0.05)
+  - `PAPER80_BANKROLL` (10, paper only)
+- **Logs:**
+  - Decisions: `engine.log` and `paper80_decisions.jsonl`
+  - Fills, settlements and redeems: the ledger `trades.jsonl`
 
 ## Install on Windows 11
 

@@ -1,21 +1,23 @@
 #!/usr/bin/env python
-"""Tickwise PAPER-ONLY late-favorite trader (standalone, no keys, no orders).
-Rule: with <=20s left in a Polymarket 5m crypto Up/Down window, if one side is >=0.80 (book mid) and its spread is <=5c,
-buy that side (simulated against the real public order book). Everything else is skipped.
-Default paper bank $10 (config PAPER80_BANKROLL); stake = max(exchange minimum, 5% of equity).
-Settings (all optional, in config.json): PAPER80_BANKROLL, PAPER80_THRESH, PAPER80_TAU_MAX, PAPER80_MAX_SPREAD, PAPER80_STAKE_FRAC.
-
-SAFETY: no wallet, no keys, no credential files, no py_clob_client, no order endpoints. All HTTP goes through
-guarded_request(), which only allows public READ endpoints (gamma events GET, CLOB /books POST-read, CLOB /markets GET).
-Fills are simulated against the real public order book.
+"""Tickwise late-favorite trader (PAPER by default, optional LIVE).
+Rule: anywhere from 20s down to 2s left in a Polymarket 5m crypto Up/Down window, if one side is >=0.80 (book mid) and its spread is <=5c,
+buy that side. Limit = best ask + 1 tick, never above PAPER80_PRICE_CAP (default 0.95). One position per market.
+Everything else is skipped. Stake = max(exchange minimum, 5% of equity).
+PAPER (default): no keys, fills simulated against the real public order book, starting bank PAPER80_BANKROLL (default $10).
+LIVE: only when config.json has MODE=live AND LIVE_CONFIRM=I_UNDERSTAND_REAL_MONEY. Orders go through the engine's
+existing LiveExecutor (executors.py: FOK BUY with max_price=limit, exchange-confirmed fill amounts, Data API ghost check,
+gasless redeem of winners). Bank = real pUSD wallet balance. Every order is gated on: not geoblocked (rechecked before
+each window and each order), wallet covers the minimum order, price <= cap, spread <= max.
+Settings (config.json, all optional): MODE, LIVE_CONFIRM, LIVE_VARIANT, ENGINE_DIR, PAPER80_BANKROLL, PAPER80_THRESH,
+PAPER80_TAU_MAX, PAPER80_TAU_MIN, PAPER80_MAX_SPREAD, PAPER80_STAKE_FRAC, PAPER80_PRICE_CAP.
+Stop: create STOP or PAPER_STOP in this folder (the trader exits and its keep-alive will not relaunch it).
 """
-import os, sys, json, math, time, random, traceback
+import os, sys, json, math, time, random, traceback, threading
 import requests
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "paper80-v1-2026-12-03"
-LEDGER = "v80_late80_tau20"   # Tickwise app lists paper ledgers named v<digit>*
-LOOPS = [0]
+VERSION = "late80-v2-2026-12-03"
+LOOPS = [0]; LAST_LAT = [0.0]
 def _cfg():
     try:
         with open(os.path.join(BASE, "config.json"), encoding="utf-8-sig") as f: return json.load(f)
@@ -29,7 +31,13 @@ BANK0 = _num("PAPER80_BANKROLL", 10.0, 1.0, 1e7)          # starting paper bank,
 THRESH = _num("PAPER80_THRESH", 0.80, 0.5, 0.99)           # favorite probability (book mid)
 TAU_MAX = _num("PAPER80_TAU_MAX", 20.0, 5.0, 120.0)        # decide only when time left <= this (seconds)
 MAX_SPREAD = _num("PAPER80_MAX_SPREAD", 0.05, 0.01, 0.5)   # favored-side bid/ask spread must be <= this
-TAU_MIN = 3.0           # do not decide with less than this left (cannot fill)
+PRICE_CAP = _num("PAPER80_PRICE_CAP", 0.95, 0.5, 0.99)     # never pay more than this per share
+LIVE = str(CFG.get("MODE", "paper")).lower() == "live" and CFG.get("LIVE_CONFIRM") == "I_UNDERSTAND_REAL_MONEY"
+VARIANT = str(CFG.get("LIVE_VARIANT") or "late80_tau20")
+# Tickwise app layout: live ledgers in live_ledgers/LIVE_<variant>, paper ledgers in v<digit>* folders
+LEDGER = f"live_ledgers/LIVE_{VARIANT}" if LIVE else "v80_late80_tau20"
+ENGINE_DIR = CFG.get("ENGINE_DIR") or BASE
+TAU_MIN = _num("PAPER80_TAU_MIN", 2.0, 0.5, 10.0)   # tiny buffer so an order can still post before the close
 STAKE_FRAC = _num("PAPER80_STAKE_FRAC", 0.05, 0.01, 0.5)
 MIN_SHARES = 5
 MIN_NOTIONAL = 1.0
@@ -58,9 +66,11 @@ def ledger_append(rec):
 
 def write_app_state(st):
     os.makedirs(f"{BASE}/{LEDGER}", exist_ok=True)
+    if not os.path.exists(f"{BASE}/{LEDGER}/trades.jsonl"):     # the app only lists a ledger once trades.jsonl exists
+        open(f"{BASE}/{LEDGER}/trades.jsonl", "a").close()
     o = [dict(asset=x["asset"], slug=x["slug"], cid=x["cid"], side=x["side"], avg=x["avg"], shares=x["shares"], cost=x["cost"], fee=x["fee"], end=x["end"]) for x in st["open"]]
     tmp = f"{BASE}/{LEDGER}/state.json.tmp"
-    with open(tmp, "w") as f: json.dump(dict(bankroll=st["bank0"], cash=round(st["cash"], 5), open=o, redeem=[]), f)
+    with open(tmp, "w") as f: json.dump(dict(bankroll=st["bank0"], cash=round(st["cash"], 5), open=o, redeem=[dict(cid=q["cid"], end=q["end"], tries=q["tries"]) for q in st.get("redeem", [])]), f)
     os.replace(tmp, f"{BASE}/{LEDGER}/state.json")
 
 def log(msg):
@@ -74,7 +84,7 @@ def emit(rec):
     with open(f"{BASE}/paper80_decisions.jsonl", "a") as f:
         f.write(json.dumps(rec) + "\n")
 
-STATE = f"{BASE}/paper80_state.json"
+STATE = f"{BASE}/live80_state.json" if LIVE else f"{BASE}/paper80_state.json"
 def load_state():
     try:
         with open(STATE) as f: return json.load(f)
@@ -140,16 +150,162 @@ def mid_of(bk):
     if bk and bk["asks"] and bk["bids"]: return (bk["asks"][0][0] + bk["bids"][0][0]) / 2
     return None
 
+# ------------------------------------------------------------------ LIVE plumbing (unused in paper mode)
+EX = [None]; GEO = dict(ts=0.0, blocked=None, country=None); WAL = dict(ts=0.0, pusd=None)
+def geo_check(max_age=10.0):
+    """True when NOT geoblocked. Fresh check unless the last one is younger than max_age seconds. Fails closed."""
+    if now() - GEO["ts"] < max_age and GEO["blocked"] is not None: return not GEO["blocked"]
+    prev = GEO["blocked"]
+    try:
+        g = requests.get("https://polymarket.com/api/geoblock", timeout=6).json()
+        GEO.update(ts=now(), blocked=bool(g.get("blocked")), country=g.get("country"))
+    except Exception as e:
+        GEO.update(ts=now(), blocked=True, country=f"check failed {type(e).__name__}")
+    if GEO["blocked"] != prev: log(f"GEO {'BLOCKED - live orders paused' if GEO['blocked'] else 'ok - live orders allowed'} (country {GEO['country']})")
+    return not GEO["blocked"]
+
+def live_exec():
+    if EX[0] is not None: return EX[0]
+    if ENGINE_DIR not in sys.path: sys.path.insert(0, ENGINE_DIR)
+    import executors, live_creds, fillmodel as fm
+    class LateFavExecutor(executors.LiveExecutor):
+        """Same post/confirm/ghost-check/redeem code as the engine; only the requote is replaced by this strategy's
+        price rule: limit = min(best ask + 1 tick, PRICE_CAP); size = intent size capped by depth at/below limit."""
+        def _requote(self, i):
+            bk = self._book(i["token"], rest=True, max_age=0.5)
+            asks = (bk or {}).get("asks") or []; bids = (bk or {}).get("bids") or []
+            if not asks: return None, asks
+            ask = float(asks[0][0]); tick = float(i.get("tick", 0.01))
+            if ask > PRICE_CAP + 1e-9: return None, asks
+            if bids and ask - float(bids[0][0]) > MAX_SPREAD + 1e-9: return None, asks
+            limit = min(PRICE_CAP, round(ask + tick, 4))
+            cap = math.floor(fm.depth_at_or_below(asks, limit) + 1e-9)
+            shares = min(int(i["shares"]), cap)
+            if shares < max(MIN_SHARES, int(i.get("minsz", 5))) or not fm.valid_order(shares, limit): return None, asks
+            return (int(shares), float(limit), ask), asks
+    def bf(tokens, max_age=None, rest=None): return books(tokens)
+    EX[0] = LateFavExecutor(live_creds.load(), books_fn=bf)
+    return EX[0]
+
+def wallet(max_age=20.0):
+    if now() - WAL["ts"] < max_age and WAL["pusd"] is not None: return WAL["pusd"]
+    try: WAL.update(pusd=float(live_exec().wallet_balance()), ts=now())
+    except Exception as e: log(f"wallet read err {type(e).__name__}"); WAL["ts"] = now()
+    return WAL["pusd"]
+
+def redeem_pass(st):
+    q = st.get("redeem") or []
+    if not q or EX[0] is None: return
+    due = [it for it in q if now() >= it["end"] + 45 and now() - it["last"] >= 90]
+    if not due: return
+    try: red = {r["cid"] for r in EX[0].redeemable_cids()}
+    except Exception as e: log(f"redeem list err {type(e).__name__}"); return
+    for it in due:
+        it["last"] = now(); it["tries"] += 1
+        if it["cid"] in red:
+            res = EX[0].redeem(it["cid"])
+            ledger_append(dict(type="redeem", cid=it["cid"], ok=res.get("ok"), tx=res.get("tx"), msg=res.get("msg"), tries=it["tries"]))
+            log(f"REDEEM {it['cid'][:12]} ok={res.get('ok')} {res.get('msg') or ''}")
+            if res.get("ok"): q.remove(it); WAL["ts"] = 0; continue
+        elif it["tries"] > 6:
+            ledger_append(dict(type="redeem_not_found", cid=it["cid"])); q.remove(it); continue
+        if it["tries"] > 40: ledger_append(dict(type="redeem_gave_up", cid=it["cid"])); q.remove(it)
+    save_state(st); write_app_state(st)
+
+WINS = dict(ws=None, done=set(), tries={}, last={}, gate_logged=set())
+MAX_TRIES = 3   # FOK attempts per market per window (re-tried only while the setup still qualifies)
+
+def finalize_window(st):
+    """One decision record per market per window: emit the last skip reason for markets that were never traded."""
+    ws = WINS["ws"]
+    if ws is None: return
+    n_skip = 0
+    for a, rec in WINS["last"].items():
+        if a in WINS["done"]: continue
+        emit(dict(rec, action="skip")); n_skip += 1
+    log(f"ws={ws} window closed: traded={len(WINS['done'])} skipped={n_skip} open={len(st['open'])} bank={st['cash']:.2f}")
+    WINS.update(ws=None, done=set(), tries={}, last={}, gate_logged=set())
+
+def gate_note(ws, key, msg):
+    if key not in WINS["gate_logged"]:
+        WINS["gate_logged"].add(key); log(f"ws={ws}: {msg}")
+
+LAT_LOG = []   # (signal_to_post_ms, post_to_fill_ms)
+
+def presign(cands_pre):
+    """Pre-sign FOK templates for near-qualifying setups in a background thread so the post itself is one HTTP call."""
+    ex = EX[0]
+    if ex is None or not cands_pre: return
+    def run():
+        for token, sh, limit in cands_pre:
+            try: ex.refresh_template(token, sh, limit)
+            except Exception: pass
+    threading.Thread(target=run, daemon=True).start()
+
+def live_batch(st, ws, cands):
+    """Size every qualifying market against the real wallet (strongest favorite first, cash reserved per order),
+    then post them all CONCURRENTLY through the executor (one thread per order)."""
+    budget = st["cash"]; batch = []
+    for p, m, side, ask, rec in cands:
+        a = m["asset"]; WINS["tries"][a] = WINS["tries"].get(a, 0) + 1
+        limit = min(PRICE_CAP, round(ask + m["tick"], 4)); slip = max(0.0, limit - ask)
+        sh = size_for(st["cash"], budget, ask, m["fee"], m["minsz"], slip)      # 5% of the real wallet, or the exchange minimum
+        if sh <= 0:
+            WINS["last"][a] = dict(rec, reason="insufficient_cash_for_min_order", ask=ask, cash=round(budget, 4)); continue
+        budget -= sh * limit + fee_usdc(sh, limit, m["fee"])
+        # executor retries a rejected FOK only while its own tau >= 12s; give it end+10 so retries run down to ~2s left
+        batch.append((p, m, side, ask, rec, sh, limit, dict(token=m[side], cid=m["cid"], side=side, end=m["end"] + 10, rate=m["fee"], tick=m["tick"], minsz=m["minsz"],
+                      shares=sh, limit=limit, p_side=p, edge=0.0, cash=budget, equity=st["cash"], signal_ts=now(), neg_risk=False)))
+    if not batch: return
+    if not geo_check(max_age=10):
+        for b in batch: WINS["last"][b[1]["asset"]] = dict(b[4], reason="geoblocked")
+        return
+    try: res = live_exec().execute([b[7] for b in batch])
+    except Exception as e: res = [dict(ok=False, reason=f"post error {type(e).__name__}")] * len(batch)
+    WAL["ts"] = 0
+    for (p, m, side, ask, rec, sh, limit, intent), r in zip(batch, res):
+        a = m["asset"]
+        if not r or not r.get("ok"):
+            rsn = (r or {}).get("reason") or "Missed fill, price moved"
+            emit(dict(rec, action="no_fill", reason=rsn, shares=sh, limit=limit, ask=ask))
+            ledger_append(dict(type="miss", asset=a, slug=m["slug"], cid=m["cid"], side=side, dec_ask=ask, shares=sh, reason=rsn))
+            log(f"LIVE NO_FILL {a} {side} {sh}sh lim {limit} tau {m['end']-now():.1f}: {rsn}")
+            WINS["last"][a] = dict(rec, reason="no_fill"); continue
+        fsh = float(r["shares"]); cost = float(r["cost"]); fee = float(r.get("fee") or 0)
+        st["cash"] = max(0.0, st["cash"] - cost - fee)
+        pos = dict(pid=f"{m['slug']}:{side}", asset=a, slug=m["slug"], cid=m["cid"], ws=ws, end=m["end"], side=side,
+                   shares=fsh, cost=round(cost, 5), fee=round(fee, 5), avg=round(cost / fsh, 5), p_side=round(p, 4), tau=round(m["end"] - now(), 2),
+                   order_id=r.get("order_id"), est=bool(r.get("est")))
+        st["open"].append(pos); st["n_trades"] += 1; WINS["done"].add(a)
+        s2p = r.get("post_ms"); p2f = None
+        try: p2f = round(float(r.get("latency")) * 1000.0, 1)      # executor start (requote+post) -> exchange-confirmed fill
+        except Exception: pass
+        LAT_LOG.append((s2p, p2f))
+        ledger_append(dict(type="open", asset=a, slug=m["slug"], cid=m["cid"], side=side, avg=pos["avg"], shares=fsh, cost=pos["cost"], fee=pos["fee"], end=m["end"], pid=pos["pid"], p_side=pos["p_side"], tau=pos["tau"], order_id=pos["order_id"], est=pos["est"], limit=limit, signal_to_post_ms=s2p, decision_to_confirm_ms=p2f))
+        emit(dict(rec, action="BUY_LIVE", shares=fsh, limit=limit, avg=pos["avg"], cost=pos["cost"], fee=pos["fee"], order_id=pos["order_id"], confirmed_by=("data_api_activity" if pos["est"] else "exchange_response"), signal_to_post_ms=s2p, decision_to_confirm_ms=p2f))
+        log(f"LIVE FILL {a} {side} {fsh:g}@{cost/fsh:.3f} lim {limit} order {str(pos['order_id'])[:12]} confirmed_by={'data_api' if pos['est'] else 'exchange'} p={p:.3f} tau {pos['tau']:.1f} signal->post {s2p}ms decision->confirmed {p2f}ms")
+    save_state(st); write_app_state(st)
+
 def decide(st, ws):
-    """Called once per window, as soon as tau<=TAU_MAX. One decision record per asset market."""
-    t_dec = now()
-    mkts = [m for m in (market(a, ws) for a in ASSETS) if m]
-    if not mkts:
-        log(f"ws={ws}: no markets found"); return
+    """Scanned repeatedly from TAU_MAX (20s) down to TAU_MIN (2s) left. Takes a qualifying market the first time it
+    qualifies (either side, Up or Down, whichever is >= THRESH); at most one position per market."""
+    if WINS["ws"] != ws:
+        finalize_window(st); WINS["ws"] = ws
+    mkts = [m for m in (market(a, ws) for a in ASSETS) if m and m["asset"] not in WINS["done"]]
+    if not mkts: return
+    if LIVE:
+        if not geo_check(max_age=10):
+            gate_note(ws, "geo", f"skipping - geoblocked ({GEO['country']}), no live orders"); return
+        bal = wallet(max_age=20)
+        if bal is None:
+            gate_note(ws, "wal", "skipping - wallet balance unavailable"); return
+        st["cash"] = bal
+        if bal < 1.10:
+            gate_note(ws, "low", f"skipping - wallet ${bal:.2f} below minimum order"); return
     try: bk = books([m[s] for m in mkts for s in ("Up", "Down")])
     except Exception as e:
-        log(f"books err {e!r}"); bk = {}
-    cands = []
+        gate_note(ws, "books", f"books err {type(e).__name__}"); return
+    cands = []; PRE = []
     for m in mkts:
         tau = m["end"] - now()
         up, dn = bk.get(m["Up"]), bk.get(m["Down"])
@@ -157,54 +313,60 @@ def decide(st, ws):
         rec = dict(type="decision", asset=m["asset"], slug=m["slug"], cid=m["cid"], ws=ws, tau=round(tau, 2),
                    up_mid=mu and round(mu, 4), dn_mid=md and round(md, 4),
                    up_ask=up["asks"][0][0] if up and up["asks"] else None, dn_ask=dn["asks"][0][0] if dn and dn["asks"] else None)
-        if mu is None and md is None:
-            emit(dict(rec, action="skip", reason="no_book")); continue
-        # favored side: highest mid (the other side's complement used if one book is empty)
+        def skip(reason, **kw): WINS["last"][m["asset"]] = dict(rec, reason=reason, **kw)
+        if mu is None and md is None: skip("no_two_sided_book"); continue
+        # favored side: whichever side is higher - Up OR Down, no direction filter
         pu = mu if mu is not None else 1 - md; pd = md if md is not None else 1 - mu
         side, p = ("Up", pu) if pu >= pd else ("Down", pd)
         rec.update(side=side, p_side=round(p, 4))
-        if tau > TAU_MAX + 1.5:
-            emit(dict(rec, action="skip", reason="too_early")); continue
-        if tau < TAU_MIN:
-            emit(dict(rec, action="skip", reason="too_late")); continue
-        if p < THRESH:
-            emit(dict(rec, action="skip", reason=f"below_{THRESH:.2f}")); continue
+        if tau > TAU_MAX + 0.5: skip("too_early"); continue
+        if tau < TAU_MIN: skip(f"under_{TAU_MIN:g}s_left"); continue
+        if LIVE and p >= THRESH - 0.05:
+            sb0 = bk.get(m[side])
+            if sb0 and sb0["asks"] and sb0["asks"][0][0] <= PRICE_CAP:
+                a0 = sb0["asks"][0][0]; lim0 = min(PRICE_CAP, round(a0 + m["tick"], 4))
+                n0 = size_for(st["cash"], st["cash"], a0, m["fee"], m["minsz"], max(0.0, lim0 - a0))
+                if n0 > 0: PRE.append((m[side], n0, lim0))
+        if p < THRESH: skip(f"below_{THRESH:.2f}"); continue
         sb = bk.get(m[side])
-        if sb and sb["asks"] and sb["bids"] and sb["asks"][0][0] - sb["bids"][0][0] > MAX_SPREAD + 1e-9:
-            emit(dict(rec, action="skip", reason="wide_spread_mid_not_reliable", bid=sb["bids"][0][0], ask=sb["asks"][0][0])); continue
-        if not sb or not sb["asks"]:
-            emit(dict(rec, action="skip", reason="no_ask_on_favored_side")); continue
+        if not sb or not sb["asks"]: skip("no_ask_on_favored_side"); continue
+        if sb["bids"] and sb["asks"][0][0] - sb["bids"][0][0] > MAX_SPREAD + 1e-9:
+            skip("wide_spread", bid=sb["bids"][0][0], ask=sb["asks"][0][0]); continue
         ask = sb["asks"][0][0]
-        if ask > 0.99 - 1e-9:
-            emit(dict(rec, action="skip", reason="ask_at_cap", ask=ask)); continue
+        if ask > PRICE_CAP + 1e-9: skip(f"ask_above_cap_{PRICE_CAP:.2f}", ask=ask); continue
+        if any(o["cid"] == m["cid"] for o in st["open"]): WINS["done"].add(m["asset"]); continue
+        if WINS["tries"].get(m["asset"], 0) >= MAX_TRIES: skip("max_tries_reached"); continue
         cands.append((p, m, side, ask, rec))
     cands.sort(key=lambda x: -x[0])   # strongest favorite first
+    if LIVE and PRE and not cands: presign(PRE)
+    if LIVE:
+        live_batch(st, ws, cands); return
     for p, m, side, ask, rec in cands:
+        a = m["asset"]; WINS["tries"][a] = WINS["tries"].get(a, 0) + 1
         eq = st["cash"] + sum(o["cost"] + o["fee"] for o in st["open"])
-        slip = m["tick"]
+        limit = min(PRICE_CAP, round(ask + m["tick"], 4)); slip = max(0.0, limit - ask)
         sh = size_for(eq, st["cash"], ask, m["fee"], m["minsz"], slip)
         if sh <= 0:
-            emit(dict(rec, action="skip", reason="insufficient_cash_for_min_order", ask=ask, cash=round(st["cash"], 4))); continue
-        # simulated latency, then re-fetch the book and FOK at decision ask + 1 tick
+            WINS["last"][a] = dict(rec, reason="insufficient_cash_for_min_order", ask=ask, cash=round(st["cash"], 4)); continue
+        # PAPER: simulated latency, then re-fetch the book and FOK at decision ask + 1 tick (capped)
         time.sleep(random.uniform(*LAT))
-        limit = min(0.99, round(ask + slip, 4))
         try: b2 = books([m[side]]).get(m[side])
         except Exception as e:
-            emit(dict(rec, action="skip", reason=f"refetch_err {e!r}")); continue
+            WINS["last"][a] = dict(rec, reason=f"refetch_err {type(e).__name__}"); continue
         res = sim_buy(b2["asks"], sh, limit) if b2 else None
         if not res:
-            emit(dict(rec, action="no_fill", reason="fok_not_filled", shares=sh, limit=limit, ask=ask)); ledger_append(dict(type="miss", asset=m["asset"], slug=m["slug"], cid=m["cid"], side=side, dec_ask=ask, shares=sh, reason="Missed fill, price moved")); log(f"NO_FILL {m['asset']} {side} {sh}sh lim {limit}"); continue
+            emit(dict(rec, action="no_fill", reason="fok_not_filled", shares=sh, limit=limit, ask=ask)); ledger_append(dict(type="miss", asset=a, slug=m["slug"], cid=m["cid"], side=side, dec_ask=ask, shares=sh, reason="Missed fill, price moved")); log(f"NO_FILL {a} {side} {sh}sh lim {limit}")
+            WINS["last"][a] = dict(rec, reason="no_fill"); continue
         cost, lv = res; fee = fee_usdc(sh, limit, m["fee"])
         if cost + fee > st["cash"] + 1e-9:
-            emit(dict(rec, action="skip", reason="insufficient_cash_after_fill_calc")); continue
+            WINS["last"][a] = dict(rec, reason="insufficient_cash_after_fill_calc"); continue
         st["cash"] -= cost + fee
-        pos = dict(pid=f"{m['slug']}:{side}", asset=m["asset"], slug=m["slug"], cid=m["cid"], ws=ws, end=m["end"], side=side,
+        pos = dict(pid=f"{m['slug']}:{side}", asset=a, slug=m["slug"], cid=m["cid"], ws=ws, end=m["end"], side=side,
                    shares=sh, cost=round(cost, 5), fee=round(fee, 5), avg=round(cost / sh, 5), p_side=round(p, 4), tau=round(m["end"] - now(), 2))
-        st["open"].append(pos); st["n_trades"] += 1; save_state(st)
-        ledger_append(dict(type="open", asset=m["asset"], slug=m["slug"], cid=m["cid"], side=side, avg=pos["avg"], shares=sh, cost=pos["cost"], fee=pos["fee"], end=m["end"], pid=pos["pid"], p_side=pos["p_side"], tau=pos["tau"])); write_app_state(st)
+        st["open"].append(pos); st["n_trades"] += 1; save_state(st); WINS["done"].add(a)
+        ledger_append(dict(type="open", asset=a, slug=m["slug"], cid=m["cid"], side=side, avg=pos["avg"], shares=sh, cost=pos["cost"], fee=pos["fee"], end=m["end"], pid=pos["pid"], p_side=pos["p_side"], tau=pos["tau"])); write_app_state(st)
         emit(dict(rec, action="BUY_PAPER", shares=sh, limit=limit, avg=pos["avg"], cost=pos["cost"], fee=pos["fee"], levels=lv, cash_after=round(st["cash"], 4)))
-        log(f"PAPER FILL {m['asset']} {side} {sh}@{cost/sh:.3f} fee {fee:.4f} p={p:.3f} tau {pos['tau']:.1f} cash {st['cash']:.2f}")
-    log(f"ws={ws} decisions done: markets={len(mkts)} candidates={len(cands)} open={len(st['open'])} cash={st['cash']:.2f}")
+        log(f"PAPER FILL {a} {side} {sh}@{cost/sh:.3f} fee {fee:.4f} p={p:.3f} tau {pos['tau']:.1f} cash {st['cash']:.2f}")
 
 def resolution(cid):
     try:
@@ -229,13 +391,18 @@ def settle(st):
             continue
         win = (o["side"] == out); pay = o["shares"] * (1.0 if win else 0.0)
         pnl = pay - o["cost"] - o["fee"]
-        st["open"].remove(o); st["cash"] += pay; st["realized"] = round(st["realized"] + pnl, 5)
+        st["open"].remove(o); st["realized"] = round(st["realized"] + pnl, 5)
+        if LIVE:
+            if win: st.setdefault("redeem", []).append(dict(cid=o["cid"], end=o["end"], tries=0, last=0))
+            WAL["ts"] = 0   # real balance is re-read from the exchange; winnings arrive after redeem
+        else:
+            st["cash"] += pay
         st["wins" if win else "losses"] += 1; save_state(st)
         ledger_append(dict(type="settle", asset=o["asset"], slug=o["slug"], cid=o["cid"], side=o["side"], outcome=out, win=win, shares=o["shares"], cost=o["cost"], fee=o["fee"], pnl=round(pnl, 5), pid=o["pid"])); write_app_state(st)
         emit(dict(type="settle", asset=o["asset"], slug=o["slug"], side=o["side"], outcome=out, win=win, shares=o["shares"], avg=o["avg"],
                   cost=o["cost"], fee=o["fee"], pnl=round(pnl, 5), p_side=o["p_side"], tau=o["tau"], cash_after=round(st["cash"], 4),
                   realized_total=st["realized"], record=f"{st['wins']}W-{st['losses']}L"))
-        log(f"SETTLE {o['asset']} {o['side']} out={out} pnl {pnl:+.3f} cash {st['cash']:.2f} ({st['wins']}W-{st['losses']}L)")
+        log(f"SETTLE {'LIVE' if LIVE else 'PAPER'} (CLOB resolution) {o['asset']} {o['side']} out={out} pnl {pnl:+.3f} cash {st['cash']:.2f} ({st['wins']}W-{st['losses']}L)")
 
 def _pid_alive(pid):
     try:
@@ -257,43 +424,78 @@ def lock_single():
             print(f"{name} points at a live process ({old}); not starting a second trader"); sys.exit(0)
     open(os.path.join(BASE, "paper80.pid"), "w").write(str(os.getpid()))
 
-def hb(st, state="running"):
+HB = dict(st=None, state="starting")
+def hb(st=None, state=None):
+    """Heartbeat for the Tickwise app (heartbeat.json: ts/pid/state/wallet_pusd; engine.pid). The app shows RUNNING while
+    the heartbeat is < 60s old and the pid is alive; the wallet pill is green while wallet_ts is < 30s old."""
+    st = st or HB["st"]; state = state or HB["state"]
     LOOPS[0] += 1
     try:
-        with open(f"{BASE}/heartbeat.json.tmp", "w") as f:
-            json.dump(dict(ts=now(), pid=os.getpid(), loops=LOOPS[0], spot_age=0, version=VERSION, last_eval_n=len(ASSETS), state=state), f)
-        os.replace(f"{BASE}/heartbeat.json.tmp", f"{BASE}/heartbeat.json")
-        open(f"{BASE}/engine.pid", "w").write(str(os.getpid()))
+        h = dict(ts=now(), pid=os.getpid(), loops=LOOPS[0], spot_age=0, version=VERSION, last_eval_n=len(ASSETS), state=state, mode="live" if LIVE else "paper")
+        if LIVE and WAL["pusd"] is not None: h.update(wallet_pusd=round(WAL["pusd"], 6), wallet_ts=WAL["ts"] or now(), geoblocked=GEO["blocked"])
+        tmp = f"{BASE}/heartbeat.json.tmp"
+        with open(tmp, "w") as f: json.dump(h, f)
+        for k in range(5):
+            try: os.replace(tmp, f"{BASE}/heartbeat.json"); break
+            except PermissionError: time.sleep(0.05)      # the app may be reading it
+        with open(f"{BASE}/engine.pid", "w") as f: f.write(str(os.getpid()))
+        if st is not None:
+            with open(f"{BASE}/paper80_status.json", "w") as f:
+                json.dump(dict(state=state, mode="LIVE" if LIVE else "PAPER", version=VERSION, pid=os.getpid(), t=time.strftime('%Y-%m-%d %H:%M:%S'), cash=round(st["cash"], 4),
+                               open=len(st["open"]), trades=st["n_trades"], record=f"{st['wins']}W-{st['losses']}L", realized=st["realized"]), f)
     except Exception: pass
-    with open(f"{BASE}/paper80_status.json", "w") as f:
-        json.dump(dict(state=state, mode="PAPER_ONLY", version=VERSION, pid=os.getpid(), t=time.strftime('%Y-%m-%d %H:%M:%S'), cash=round(st["cash"], 4),
-                       open=len(st["open"]), trades=st["n_trades"], record=f"{st['wins']}W-{st['losses']}L", realized=st["realized"]), f)
+
+def hb_thread():
+    """Dedicated 2s heartbeat, independent of the trading loop and of any network wait."""
+    def run():
+        while True:
+            hb(); time.sleep(2.0)
+    threading.Thread(target=run, daemon=True).start()
+
+def stop_requested():
+    return os.path.exists(f"{BASE}/STOP") or os.path.exists(f"{BASE}/PAPER_STOP")
 
 def main():
+    if stop_requested():
+        print("STOP/PAPER_STOP present; not starting"); return
     lock_single()
-    st = load_state(); save_state(st); write_app_state(st)
-    log(f"START {VERSION} PAPER ONLY pid={os.getpid()} cash={st['cash']:.2f} open={len(st['open'])} thresh={THRESH} tau<={TAU_MAX}")
-    last_ws_decided = max(st.get("decided", [0]) or [0]); last_hb = 0
+    hb_thread()                       # heartbeat from the first second, before any network setup
+    st = load_state(); HB["st"] = st
+    if LIVE:
+        live_exec(); geo_check(max_age=0); bal = wallet(max_age=0)
+        if not st.get("n_trades") and bal is not None and not st.get("live_started"):
+            st.update(cash=bal, bank0=bal, live_started=time.strftime('%Y-%m-%d %H:%M:%S'))
+    save_state(st); write_app_state(st); HB["state"] = "running"
+    if LIVE and WAL["pusd"] is not None: ledger_append(dict(type="recon", wallet_pusd=round(WAL["pusd"], 6), note="trader start: wallet read from the exchange"))
+    log(f"START {VERSION} {'LIVE (real money)' if LIVE else 'PAPER'} pid={os.getpid()} bank={st['cash']:.2f} open={len(st['open'])} rule: fav>={THRESH} tau<={TAU_MAX}s spread<={MAX_SPREAD} limit=ask+1tick cap {PRICE_CAP} stake=max(min order,{STAKE_FRAC:.0%})"
+        + (f" geoblocked={GEO['blocked']} ({GEO['country']}) wallet={WAL['pusd']}" if LIVE else ""))
+    last_hb = 0
     while True:
         try:
             t = now(); ws = int(t // DUR) * DUR; tau = ws + DUR - t
-            if os.path.exists(f"{BASE}/PAPER_STOP"):
-                log("PAPER_STOP file present -> exiting"); hb(st, "stopped"); return
+            if stop_requested():
+                log("STOP file present -> exiting"); HB["state"] = "stopped"; hb(st, "stopped"); return
             if tau <= 60 and tau > TAU_MAX:
                 for a in ASSETS: market(a, ws)      # prewarm market metadata
-            if tau <= TAU_MAX and ws != last_ws_decided:
-                last_ws_decided = ws; st["decided"] = [ws]; save_state(st)
+                if LIVE: geo_check(max_age=30); wallet(max_age=30)
+            if TAU_MIN <= tau <= TAU_MAX:
                 decide(st, ws)
+            elif WINS["ws"] is not None and (WINS["ws"] != ws or tau < TAU_MIN):
+                finalize_window(st)
             settle(st)
-            if now() - last_hb > 5: last_hb = now(); hb(st)
+            if LIVE: redeem_pass(st)
+            if LIVE and EX[0] is not None and now() - LAST_LAT[0] > 600:
+                LAST_LAT[0] = now(); ls = EX[0].latency_stats()
+                log(f"LATENCY signal-to-post n={ls['n']} p50={ls['p50']}ms p95={ls['p95']}ms; clob warm rtt {EX[0].warm_rtt}ms" if ls else f"LATENCY no orders yet; clob warm rtt {EX[0].warm_rtt}ms")
+            if LIVE and now() - WAL["ts"] > 20: wallet(max_age=20)      # app shows the wallet as fresh only if < 30s old
             if len(MK) > 200:
                 for k in [k for k in MK if k[1] < ws - 900]: MK.pop(k, None)
         except Exception:
             log("loop error: " + " | ".join(traceback.format_exc().splitlines()[-3:]))
             time.sleep(1)
-        # sleep until ~tau==20 when idle, else 0.25s
+        # idle until the entry window opens; scan the books every ~0.15s (+ REST round trip) inside it
         t = now(); tau = (int(t // DUR) * DUR + DUR) - t
-        time.sleep(max(0.05, min(1.0, tau - TAU_MAX - 0.02)) if tau > TAU_MAX + 0.1 else 0.25)
+        time.sleep(max(0.05, min(1.0, tau - TAU_MAX - 0.02)) if tau > TAU_MAX + 0.1 else 0.15)
 
 if __name__ == "__main__":
     main()

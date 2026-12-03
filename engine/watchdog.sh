@@ -17,7 +17,8 @@ start_engine() {
   while in_zone; do sleep 1; done
   L "starting engine"
   # caffeinate -i keeps the Mac from idle-sleeping while the engine runs (display can still sleep)
-  nohup /usr/bin/caffeinate -i "$py" engine.py >> "$d/engine_stdout.txt" 2>> "$d/engine_stderr.txt" < /dev/null &
+  script=engine.py; "$py" -c "import json,sys; sys.exit(0 if json.load(open('$d/config.json')).get('STRATEGY')=='late80' else 1)" 2>/dev/null && script=paper80.py
+  nohup /usr/bin/caffeinate -i "$py" "$script" >> "$d/engine_stdout.txt" 2>> "$d/engine_stderr.txt" < /dev/null &
 }
 echo $$ > "$d/watchdog.pid"
 while true; do

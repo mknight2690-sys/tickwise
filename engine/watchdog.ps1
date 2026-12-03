@@ -24,7 +24,8 @@ function Start-Engine {
   }
   while (In-SignalZone) { Start-Sleep -Seconds 1 }
   Add-Content "$d\watchdog.log" "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') watchdog: starting engine"
-  $pr = Start-Process -FilePath $py -ArgumentList 'engine.py' -WorkingDirectory $d -WindowStyle Hidden -PassThru -RedirectStandardOutput "$d\engine_stdout.txt" -RedirectStandardError "$d\engine_stderr.txt"
+  $script = 'engine.py'; try { if ((Get-Content "$d\config.json" -Raw | ConvertFrom-Json).STRATEGY -eq 'late80') { $script = 'paper80.py' } } catch {}
+  $pr = Start-Process -FilePath $py -ArgumentList $script -WorkingDirectory $d -WindowStyle Hidden -PassThru -RedirectStandardOutput "$d\engine_stdout.txt" -RedirectStandardError "$d\engine_stderr.txt"
   try { $pr.PriorityClass = 'Normal' } catch {}
 }
 while ($true) {
