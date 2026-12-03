@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """Tickwise late-favorite trader (PAPER by default, optional LIVE).
-Rule: anywhere from 30s down to 2s left in a Polymarket 5m crypto Up/Down window, if one side is >=0.70 (book mid) and its spread is <=5c,
+Rule: anywhere from 50s down to 2s left in a Polymarket 5m crypto Up/Down window, if one side is >=0.70 (book mid) and its spread is <=5c,
 buy that side. Limit = best ask + 3c (PAPER80_SLIP), never above PAPER80_PRICE_CAP (default 0.95). One position per market.
 Everything else is skipped. Stake = max(exchange minimum, 5% of equity).
 PAPER (default): no keys, fills simulated against the real public order book, starting bank PAPER80_BANKROLL (default $10).
@@ -29,14 +29,14 @@ def _num(k, d, lo, hi):
     return v if lo <= v <= hi else d
 BANK0 = _num("PAPER80_BANKROLL", 10.0, 1.0, 1e7)          # starting paper bank, default $10
 THRESH = _num("PAPER80_THRESH", 0.70, 0.5, 0.99)           # favorite probability (book mid)
-TAU_MAX = _num("PAPER80_TAU_MAX", 30.0, 5.0, 120.0)        # decide only when time left <= this (seconds)
+TAU_MAX = _num("PAPER80_TAU_MAX", 50.0, 5.0, 120.0)        # decide only when time left <= this (seconds)
 MAX_SPREAD = _num("PAPER80_MAX_SPREAD", 0.05, 0.01, 0.5)   # favored-side bid/ask spread must be <= this
 PRICE_CAP = _num("PAPER80_PRICE_CAP", 0.95, 0.5, 0.99)     # never pay more than this per share
 SLIP = _num("PAPER80_SLIP", 0.03, 0.0, 0.10)               # FOK limit = best ask + SLIP (capped at PRICE_CAP): room for the book to tick up before the order lands
 LIVE = str(CFG.get("MODE", "paper")).lower() == "live" and CFG.get("LIVE_CONFIRM") == "I_UNDERSTAND_REAL_MONEY"
-VARIANT = str(CFG.get("LIVE_VARIANT") or "late70_tau30")
+VARIANT = str(CFG.get("LIVE_VARIANT") or "late70_tau50")
 # Tickwise app layout: live ledgers in live_ledgers/LIVE_<variant>, paper ledgers in v<digit>* folders
-LEDGER = f"live_ledgers/LIVE_{VARIANT}" if LIVE else "v70_late70_tau30"
+LEDGER = f"live_ledgers/LIVE_{VARIANT}" if LIVE else "v70_late70_tau50"
 ENGINE_DIR = CFG.get("ENGINE_DIR") or BASE
 TAU_MIN = _num("PAPER80_TAU_MIN", 2.0, 0.5, 10.0)   # tiny buffer so an order can still post before the close
 STAKE_FRAC = _num("PAPER80_STAKE_FRAC", 0.05, 0.01, 0.5)
@@ -332,7 +332,7 @@ def live_batch(st, ws, cands):
     save_state(st); write_app_state(st)
 
 def decide(st, ws):
-    """Scanned repeatedly from TAU_MAX (30s) down to TAU_MIN (2s) left. Takes a qualifying market the first time it
+    """Scanned repeatedly from TAU_MAX (50s) down to TAU_MIN (2s) left. Takes a qualifying market the first time it
     qualifies (either side, Up or Down, whichever is >= THRESH); at most one position per market."""
     if WINS["ws"] != ws:
         finalize_window(st); WINS["ws"] = ws

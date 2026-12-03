@@ -231,7 +231,20 @@ function readLedger(l, bankrollCfg) {
 
 function venueOf(cfg) { return /^\s*(us|usa|polymarket[ .]us)\s*$/i.test(String((cfg || {}).VENUE || '')) ? 'us' : 'international'; }
 
-async function getStatus(ledgerId) {
+async 
+function ruleFromCfg(cfg) {
+  const thresh = Number(cfg.PAPER80_THRESH) || 0.70;
+  const tauMax = Number(cfg.PAPER80_TAU_MAX) || 50;
+  const tauMin = Number(cfg.PAPER80_TAU_MIN) || 2;
+  const cap = Number(cfg.PAPER80_PRICE_CAP) || 0.95;
+  const slip = Number(cfg.PAPER80_SLIP) || 0.03;
+  const spread = Number(cfg.PAPER80_MAX_SPREAD) || 0.05;
+  const stake = Number(cfg.PAPER80_STAKE_FRAC) || 0.05;
+  return { thresh, tauMax, tauMin, priceCap: cap, slip, spread, stake,
+    text: Math.round(thresh * 100) + '%+ either side, ' + tauMax + 's→' + tauMin + 's left, FOK ask+' + Math.round(slip * 100) + 'c cap ' + Math.round(cap * 100) + 'c, spread ≤' + Math.round(spread * 100) + 'c, size max(min order, ' + Math.round(stake * 100) + '%)' };
+}
+
+function getStatus(ledgerId) {
   const cfg = readJson(T('config.json')) || {};
   const hb = readHeartbeat();
   const enginePid = readEnginePid();
@@ -249,7 +262,7 @@ async function getStatus(ledgerId) {
   if (refused) state = 'REFUSED';
   return {
     now: Date.now(), traderDir: settings.traderDir, state, hbAge, enginePid, hb: hb ? { venue: hb.venue || 'international', loops: hb.loops, spotAge: hb.spot_age, version: hb.version, evalN: hb.last_eval_n, wallet_pusd: hb.wallet_pusd, wallet_ts: hb.wallet_ts, state: hb.state } : null,
-    stopFile, refused, mode, venue: venueOf(cfg), variant, bankrollCfg: Number(cfg.LIVE_BANKROLL) || 0, sizing: { minBetBelow: Number(cfg.MIN_BET_BELOW_EQUITY) || 0, stakeFrac: cfg.LIVE_STAKE_FRAC == null ? 0.10 : Number(cfg.LIVE_STAKE_FRAC), minEntry: Number(cfg.MIN_ENTRY_PRICE) || 0, longshot: Number(cfg.LONGSHOT_MIN_PX) || 0, guard: cfg.GUARD_ENABLED == null ? true : !!cfg.GUARD_ENABLED, guardDd: cfg.GUARD_DD_FRAC == null ? 0.20 : Number(cfg.GUARD_DD_FRAC), guardStreak: cfg.GUARD_LOSS_STREAK == null ? 4 : Number(cfg.GUARD_LOSS_STREAK), guardRecover: cfg.GUARD_RECOVER_FRAC == null ? 0.90 : Number(cfg.GUARD_RECOVER_FRAC) }, maxPerWindow: cfg.MAX_LIVE_PER_WINDOW == null ? null : Number(cfg.MAX_LIVE_PER_WINDOW), liveOnly: !!cfg.LIVE_ONLY, rule: { thresh: Number(cfg.PAPER80_THRESH) || 0.70, tauMax: Number(cfg.PAPER80_TAU_MAX) || 30, tauMin: Number(cfg.PAPER80_TAU_MIN) || 2, priceCap: Number(cfg.PAPER80_PRICE_CAP) || 0.95, slip: Number(cfg.PAPER80_SLIP) || 0.03 }, 
+    stopFile, refused, mode, venue: venueOf(cfg), variant, bankrollCfg: Number(cfg.LIVE_BANKROLL) || 0, sizing: { minBetBelow: Number(cfg.MIN_BET_BELOW_EQUITY) || 0, stakeFrac: cfg.LIVE_STAKE_FRAC == null ? 0.10 : Number(cfg.LIVE_STAKE_FRAC), minEntry: Number(cfg.MIN_ENTRY_PRICE) || 0, longshot: Number(cfg.LONGSHOT_MIN_PX) || 0, guard: cfg.GUARD_ENABLED == null ? true : !!cfg.GUARD_ENABLED, guardDd: cfg.GUARD_DD_FRAC == null ? 0.20 : Number(cfg.GUARD_DD_FRAC), guardStreak: cfg.GUARD_LOSS_STREAK == null ? 4 : Number(cfg.GUARD_LOSS_STREAK), guardRecover: cfg.GUARD_RECOVER_FRAC == null ? 0.90 : Number(cfg.GUARD_RECOVER_FRAC) }, maxPerWindow: cfg.MAX_LIVE_PER_WINDOW == null ? null : Number(cfg.MAX_LIVE_PER_WINDOW), liveOnly: !!cfg.LIVE_ONLY, rule: ruleFromCfg(cfg), 
     wallet: (hb && hb.wallet_pusd != null && !Number.isNaN(Number(hb.wallet_pusd)))
       ? { pusd: Number(hb.wallet_pusd), geoblocked: wallet.geoblocked, ok: true, ts: (hb.wallet_ts || hb.ts) * 1000, busy: false, err: null, source: 'engine' }
       : { pusd: wallet.pusd, geoblocked: wallet.geoblocked, ok: wallet.ok, ts: wallet.ts, busy: wallet.busy, err: wallet.err, source: 'probe' },

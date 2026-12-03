@@ -109,7 +109,7 @@ function renderHealth(s) {
   $('diag').innerHTML = [
     D('Trader state', s.state, s.state === 'RUNNING' ? 'ok' : 'bad'), D('Heartbeat age', hb == null ? '-' : hb.toFixed(1) + ' s', items[0][1]), D('Engine PID', s.enginePid || '-'),
     D('Loop count', s.hb ? s.hb.loops : '-'), D('Spot feed age', sa == null ? '-' : sa + ' s', items[3][1]), D('Engine version', s.hb ? s.hb.version : '-'),
-    D('Wallet pUSD', w.pusd == null ? '-' : money(w.pusd), w.pusd == null ? 'warn' : 'ok'), D('Wallet last check', w.ts ? new Date(w.ts).toLocaleTimeString() : '-'), D('Geoblock', w.geoblocked == null ? '-' : w.geoblocked ? 'blocked' : 'clear', items[2][1]),
+    D('Rule', (s.rule && s.rule.text) || '-'), D('Wallet pUSD', w.pusd == null ? '-' : money(w.pusd), w.pusd == null ? 'warn' : 'ok'), D('Wallet last check', w.ts ? new Date(w.ts).toLocaleTimeString() : '-'), D('Geoblock', w.geoblocked == null ? '-' : w.geoblocked ? 'blocked' : 'clear', items[2][1]),
     D('Watchdog', s.watchdog ? 'running' : 'not running', s.watchdog ? 'ok' : 'warn'), D('Logon task', s.task || '-'), D('Mode / variant', s.mode.toUpperCase() + ' · ' + s.variant),
     D('Max per window', s.maxPerWindow == null ? 'not set' : (s.maxPerWindow === 0 ? 'unlimited' : s.maxPerWindow)), D('Risk stop', 'trades until balance < min order', 'ok'), D('Trading P&L', signed(L ? L.pnl : 0) + ' (excludes deposits)', (L && L.pnl > 0) ? 'ok' : (L && L.pnl < 0) ? 'neg' : ''), D('Deposits', L && L.deposits ? money(L.deposits) : 'none'), D('Last reconcile', rec ? new Date(rec.ts * 1000).toLocaleTimeString() + ' · ' + money(rec.wallet) : '-')
   ].join('');
@@ -140,7 +140,7 @@ function drawMain() {
 function render(s) {
   S = s; L = s.ledger;
   $('pillState').textContent = s.state; $('pillState').className = 'pill ' + s.state;
-  $('modepill').textContent = s.mode.toUpperCase() + (s.venue === 'us' ? ' · US' : ''); $('modepill').className = 'pill mode ' + s.mode;
+  $('modepill').textContent = s.mode.toUpperCase() + (s.venue === 'us' ? ' · US' : '') + (s.rule && s.rule.thresh ? (' · ' + Math.round(s.rule.thresh * 100) + '% / ' + s.rule.tauMax + 's') : ''); $('modepill').className = 'pill mode ' + s.mode; if ($('ruletxt')) $('ruletxt').textContent = (s.rule && s.rule.text) || '';
   const run = s.state === 'RUNNING'; const q = $('quick'); q.textContent = run ? '■ Stop trading' : '▶ Start trading'; q.className = 'btn quick ' + (run ? 'run' : 'idle');
   if (s.refused) flash('Engine refused to start: ' + s.refused);
   renderHealth(s);
@@ -174,7 +174,7 @@ async function refresh() { try { render(await tw.status(ledId)); } catch (e) { f
 function winStatus(i, tau) {
   // Highlight and threshold come from the trader's config (PAPER80_TAU_MAX / PAPER80_THRESH / PAPER80_TAU_MIN / PAPER80_PRICE_CAP), not hardcoded.
   const r = (typeof S !== 'undefined' && S && S.rule) || {};
-  const tauMax = Number(r.tauMax) > 0 ? Number(r.tauMax) : 30;
+  const tauMax = Number(r.tauMax) > 0 ? Number(r.tauMax) : 50;
   const tauMin = Number(r.tauMin) > 0 ? Number(r.tauMin) : 2;
   const thresh = Number(r.thresh) > 0 ? Number(r.thresh) : 0.70;
   const cap = Number(r.priceCap) > 0 ? Number(r.priceCap) : 0.95;
