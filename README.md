@@ -43,7 +43,7 @@ These are the defaults in `config.example.json` (copied to `config.json` by setu
 
 New installs run `engine/paper80.py` (`"STRATEGY": "late80"` in `config.json`; the watchdog starts it instead of `engine.py`). Set `"STRATEGY": "engine"` to use the original engine.
 
-- **Rule:** from **40 seconds down to 2 seconds** left in a 5-minute crypto Up/Down window (BTC, ETH, SOL, XRP, DOGE, BNB, HYPE), buy **whichever side, Up or Down,** has a book mid of **70% or more**. That side's bid/ask spread must be 5c or less. The order is a fill-or-kill limit at **best ask + 3c, never above 0.95**. At 0.95 a win returns about 5% and a loss costs 100%, so higher prices need a hit rate above 95% just to break even. Each market gets at most one position. Everything else is skipped and logged.
+- **Rule:** from **50 seconds down to 2 seconds** left in a 5-minute crypto Up/Down window (BTC, ETH, SOL, XRP, DOGE, BNB, HYPE), buy **whichever side, Up or Down,** has a book mid of **70% or more**. That side's bid/ask spread must be 5c or less. The order is a fill-or-kill limit at **best ask + 3c, never above 0.95**. At 0.95 a win returns about 5% and a loss costs 100%, so higher prices need a hit rate above 95% just to break even. Each market gets at most one position. Everything else is skipped and logged.
 - **Size:** the larger of the exchange minimum (5 shares, $1) or 5% of the bank.
 - **Paper (default):** this mode uses no keys. Fills are simulated against the real order book. The starting bank is `PAPER80_BANKROLL`, default **$10**.
 - **Live:** set `"MODE": "live"` and `"LIVE_CONFIRM": "I_UNDERSTAND_REAL_MONEY"`, and add your keys in the Vault. The bank is your **real pUSD wallet balance**, read from the exchange and shown in the app. Orders go through the engine's existing live executor (`executors.py`):
@@ -63,10 +63,10 @@ New installs run `engine/paper80.py` (`"STRATEGY": "late80"` in `config.json`; t
   - The order books are polled about every 0.15 s inside the entry window.
   - All qualifying coins are posted concurrently.
   - Signal-to-post and decision-to-confirmed latencies are logged.
-- **App:** it writes a 2-second heartbeat from its own thread, so the app never shows the trader as stale. The heartbeat also carries the live wallet balance. The trader writes ledgers in the format the app reads: `live_ledgers/LIVE_late70_tau40` when live, `v70_late70_tau40` when paper. The live-window cards show the 40 s→2 s entry window and the 70% / 95c rule.
+- **App:** it writes a 2-second heartbeat from its own thread, so the app never shows the trader as stale. The heartbeat also carries the live wallet balance. The trader writes ledgers in the format the app reads: `live_ledgers/LIVE_late70_tau50` when live, `v70_late70_tau50` when paper. The live-window cards show the 50 s→2 s entry window and the 70% / 95c rule.
 - **Settings (`config.json`):**
   - `PAPER80_THRESH` (0.70)
-  - `PAPER80_TAU_MAX` (40)
+  - `PAPER80_TAU_MAX` (50)
   - `PAPER80_TAU_MIN` (2)
   - `PAPER80_MAX_SPREAD` (0.05)
   - `PAPER80_PRICE_CAP` (0.95)
