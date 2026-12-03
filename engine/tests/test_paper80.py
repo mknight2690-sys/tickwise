@@ -1,4 +1,4 @@
-"""Offline unit tests for the late-favorite trader (paper80.py): rule (either side), entry window 20s..2s, spread filter, 95c cap,
+"""Offline unit tests for the late-favorite trader (paper80.py): rule (either side), entry window 30s..2s, spread filter, 95c cap, default 70% favorite,
 sizing, $10 default paper bank, geoblock gate and wallet gate for live mode (fake executor - nothing is ever posted).
 No network, no keys. Run: python -m unittest discover -s tests -v   (from the engine folder)"""
 import os, sys, json, tempfile, unittest
@@ -37,19 +37,28 @@ class TestPaper80(unittest.TestCase):
         row = [json.loads(l) for l in open(os.path.join(self.tmp, "paper80_decisions.jsonl"))][-1]
         self.assertLessEqual(row["limit"], 0.95)
 
+    def test_defaults_are_70_and_30(self):
+        self.assertEqual(p.THRESH, 0.70)
+        self.assertEqual(p.TAU_MAX, 30.0)
+
     def test_default_bank_is_10(self):
         self.assertEqual(p.load_state()["cash"], 10.0)
         self.assertEqual(p.BANK0, 10.0)
 
-    def test_buys_favorite_at_or_above_80(self):
+    def test_buys_favorite_at_or_above_70(self):
         st = self.run_decide(book(0.14, 0.16), book(0.84, 0.86))
         self.assertEqual(len(st["open"]), 1)
         self.assertEqual(st["open"][0]["side"], "Down")
         self.assertGreaterEqual(st["open"][0]["shares"], 5)
         self.assertLess(st["cash"], 10.0)
 
-    def test_skips_below_80(self):
-        st = self.run_decide(book(0.20, 0.22), book(0.77, 0.79))
+    def test_buys_between_70_and_80(self):
+        st = self.run_decide(book(0.26, 0.28), book(0.72, 0.74))   # Down mid 0.73
+        self.assertEqual(len(st["open"]), 1)
+        self.assertEqual(st["open"][0]["side"], "Down")
+
+    def test_skips_below_70(self):
+        st = self.run_decide(book(0.32, 0.34), book(0.66, 0.68))   # favorite mid 0.67
         self.assertEqual(st["open"], [])
         self.assertEqual(st["cash"], 10.0)
 
@@ -61,7 +70,7 @@ class TestPaper80(unittest.TestCase):
         st = self.run_decide(book(0.01, 0.03), book(0.64, 0.97))   # mid 0.805 but spread 33c
         self.assertEqual(st["open"], [])
 
-    def test_skips_when_more_than_20s_left(self):
+    def test_skips_when_more_than_30s_left(self):
         st = self.run_decide(book(0.14, 0.16), book(0.84, 0.86), tau=60)
         self.assertEqual(st["open"], [])
 

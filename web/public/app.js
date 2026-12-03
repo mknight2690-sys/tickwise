@@ -172,17 +172,17 @@ async function refresh() { try { render(await tw.status(ledId)); } catch (e) { f
 
 /* ---------- live windows ---------- */
 function winStatus(i, tau) {
-  // Late-favorite rule: 80%+ to EITHER side (Up or Down), entries from 20s left down to 2s left, ask <= 95c cap, spread <= 5c.
+  // Late-favorite rule: 70%+ to EITHER side (Up or Down), entries from 30s left down to 2s left, ask <= 95c cap, spread <= 5c.
   const up = i.upMid, fav = up == null ? null : (up >= .5 ? 'Up' : 'Down'), pFav = up == null ? null : Math.max(up, 1 - up);
   const favAsk = fav === 'Up' ? i.upAsk : i.downAsk;
   const held = L && L.open.some(o => o.market === i.slug);
   if (held) return ['held', 'POSITION OPEN', 'Already holding this market'];
   if (tau <= 0) return ['', 'RESOLVING', 'Window is over — waiting for the official result'];
-  if (tau > 20) return [pFav != null && pFav >= .80 ? 'arm' : '', 'WAITING', 'Entry window opens with 20 seconds left (80%+ either side)'];
+  if (tau > 30) return [pFav != null && pFav >= .70 ? 'arm' : '', 'WAITING', 'Entry window opens with 30 seconds left (70%+ either side)'];
   if (tau < 2) return ['', 'CLOSING', 'Under 2s left — an order could not post before the close'];
-  const lab = '0–20s ENTRY WINDOW';
+  const lab = '0–30s ENTRY WINDOW';
   if (pFav == null) return ['', lab, 'Watching the book (no two-sided price)'];
-  if (pFav < .80) return ['', lab, fav + ' ' + Math.round(pFav * 100) + '% — below 80%'];
+  if (pFav < .70) return ['', lab, fav + ' ' + Math.round(pFav * 100) + '% — below 70%'];
   if (favAsk != null && favAsk > .95) return ['', lab, 'Ask ' + Math.round(favAsk * 100) + '¢ is above the 95¢ cap'];
   return ['zone', lab, 'Setup: ' + fav + ' ' + Math.round(pFav * 100) + '%' + (favAsk != null ? ' · ask ' + Math.round(favAsk * 100) + '¢' : '')];
 }
