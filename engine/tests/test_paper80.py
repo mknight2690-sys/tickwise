@@ -1,7 +1,7 @@
 """Offline unit tests for the late-favorite trader (paper80.py): rule (either side), entry window 50s..2s, spread filter, 95c cap, default 70% favorite,
 sizing, $10 default paper bank, geoblock gate and wallet gate for live mode (fake executor - nothing is ever posted).
 No network, no keys. Run: python -m unittest discover -s tests -v   (from the engine folder)"""
-import os, sys, json, time, tempfile, unittest
+import os, sys, json, tempfile, unittest
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import paper80 as p
@@ -166,129 +166,6 @@ class TestPaper80(unittest.TestCase):
         self.assertFalse(p.WINS["sel"]["btc"].get("locked"))
         ok, why = p.selector_allow("btc", "Up", 0.86, 0.90)   # later strengthening still ok
         self.assertTrue(ok)
-
-class TestPreOrderGuard(unittest.TestCase):
-    """Pre-post recheck + share guard (v1.0.21). All offline: fake books, fake SDK, nothing is ever posted."""
-    def setUp(self):
-        p.WINS.update(ws=None, done=set(), tries={}, last={}, gate_logged=set(), gates=p.collections.Counter(), sel={})
-        self.logs = []; self._log = p.log; p.log = lambda m: self.logs.append(m)
-        import fillmodel; self.fm = fillmodel
-    def tearDown(self): p.log = self._log
-
-    def intent(self, shares=5, side="Up", p_side=0.865, first=True):
-        i = dict(token="T", other_token="O", asset="sol", side=side, shares=shares, p_side=p_side, minsz=5, mkt_end=time.time() + 20)
-        if first: i["pre_book"] = dict(asks=[(0.87, 100)], bids=[(0.86, 100)], ts=time.time())   # stale-but-recent scan book must be IGNORED
-        return i
-    def fetch(self, this_asks, this_bids, other_asks=((0.20, 100),), other_bids=((0.12, 100),)):
-        return lambda toks: {"T": dict(asks=list(this_asks), bids=list(this_bids)), "O": dict(asks=list(other_asks), bids=list(other_bids))}
-
-    def test_recheck_skips_collapsed_price_sol_replay(self):
-        # 21:19:26 SOL Up: decided 0.865, book collapsed to 0.437 before the fill -> must not post
-        q, asks = p.late_requote(self.intent(), self.fetch([(0.437, 50)], [(0.43, 50)], [(0.57, 50)], [(0.56, 50)]), self.fm)
-        self.assertIsNone(q)
-        self.assertTrue(any("skip recheck_below_thresh sol" in m for m in self.logs))
-        self.assertTrue(p.WINS["sel"]["sol"]["locked"])
-        self.assertEqual(p.selector_allow("sol", "Up", 0.9, 0.9), (False, "recheck_below_thresh"))   # locked for the window
-
-    def test_recheck_skips_when_favorite_flipped(self):
-        # our token still asks >= 0.70 (wide book) but the other side is now the favorite
-        q, _ = p.late_requote(self.intent(), self.fetch([(0.72, 50)], [(0.40, 50)], [(0.62, 50)], [(0.60, 50)]), self.fm)
-        self.assertIsNone(q)
-        self.assertTrue(any("skip recheck_below_thresh sol favorite flipped Up->Down" in m for m in self.logs))
-        self.assertTrue(p.WINS["sel"]["sol"]["locked"])
-
-    def test_recheck_applies_to_retries_too(self):
-        i = self.intent(first=False)
-        self.assertIsNotNone(p.late_requote(i, self.fetch([(0.86, 80)], [(0.85, 80)]), self.fm)[0])
-        p.record_attempt("sol", "Up", 0.855, 0.86)
-        q, _ = p.late_requote(i, self.fetch([(0.61, 80)], [(0.60, 80)], [(0.40, 80)], [(0.39, 80)]), self.fm)
-        self.assertIsNone(q)
-        self.assertTrue(any("skip recheck_below_thresh sol" in m for m in self.logs))
-
-    def test_retry_weakening_still_works_when_ask_above_thresh(self):
-        i = self.intent(first=False)
-        p.record_attempt("sol", "Up", 0.90, 0.91)
-        q, _ = p.late_requote(i, self.fetch([(0.80, 80)], [(0.78, 80)], [(0.22, 80)], [(0.20, 80)]), self.fm)   # fav 0.79 < 0.90
-        self.assertIsNone(q)
-        self.assertTrue(any("skip retry_weakening sol" in m for m in self.logs))
-
-    def test_normal_buy_uses_fresh_book_and_tight_ceiling(self):
-        i = self.intent(shares=5)
-        q, _ = p.late_requote(i, self.fetch([(0.86, 200)], [(0.85, 200)], [(0.15, 100)], [(0.13, 100)]), self.fm)
-        self.assertEqual(q, (5, 0.88, 0.86))       # ask 0.86 + GUARD_BUF 0.02, NOT ask+3c = 0.89
-        self.assertNotIn("pre_book", i)            # the scan's cached book is never used for the post
-
-    def test_ceiling_follows_the_level_the_shares_reach(self):
-        q, _ = p.late_requote(self.intent(shares=8), self.fetch([(0.86, 5), (0.87, 100)], [(0.85, 100)], [(0.15, 100)], [(0.13, 100)]), self.fm)
-        self.assertEqual(q[0], 8); self.assertAlmostEqual(q[1], 0.89, places=4)   # 8 shares reach 0.87 -> 0.87+0.02, capped at ask+3c
-
-    def test_fresh_book_error_fails_closed(self):
-        def boom(toks): raise RuntimeError("net")
-        q, _ = p.late_requote(self.intent(), boom, self.fm)
-        self.assertIsNone(q)
-
-    def test_overfill_alarm(self):
-        self.assertTrue(p.overfill_check("sol", "Up", 5, 10.3, 4.525, "test"))
-        self.assertTrue(any("OVERFILL ALERT sol Up intended 5sh but filled 10.3sh" in m for m in self.logs))
-        self.logs.clear()
-        self.assertFalse(p.overfill_check("sol", "Up", 5, 5.1, 4.5, "test"))     # within 5%
-        self.assertFalse(p.overfill_check("sol", "Up", 5, 5.0, 4.4, "test")); self.assertEqual(self.logs, [])
-
-    # ---- dry run through the REAL executors.LiveExecutor code path with a fake SDK (no network, nothing posted) ----
-    def probe(self, this_asks, this_bids, other_asks, other_bids, fill_book=None):
-        import executors
-        try: import py_clob_client_v2.clob_types  # noqa: F401  (executors._post_one imports OrderType; stub it when the SDK is not installed)
-        except Exception:
-            import types
-            pkg = types.ModuleType("py_clob_client_v2"); ct = types.ModuleType("py_clob_client_v2.clob_types"); ct.OrderType = types.SimpleNamespace(FOK="FOK")
-            pkg.clob_types = ct; sys.modules["py_clob_client_v2"] = pkg; sys.modules["py_clob_client_v2.clob_types"] = ct
-        calls = []
-        class Fake:
-            def place_market_order(s, **kw):
-                calls.append(kw)
-                book = fill_book if fill_book is not None else this_asks
-                need = float(kw["amount"]); sh = 0.0; mx = float(kw["max_price"])
-                for pr, sz in sorted(book):
-                    if pr > mx + 1e-9: break
-                    take = min(need / pr, sz); sh += take; need -= take * pr
-                    if need < 1e-9: break
-                if need > 0.01: return type("R", (), dict(ok=False, order_id=None, code="FOK", message="not filled"))()
-                spent = float(kw["amount"]) - need
-                return type("R", (), dict(ok=True, order_id="oid", making_amount=round(spent, 6), taking_amount=round(sh, 6), status="matched"))()
-        books = {"T": dict(asks=this_asks, bids=this_bids), "O": dict(asks=other_asks, bids=other_bids)}
-        fm_ = self.fm
-        class Probe(executors.LiveExecutor):
-            def __init__(s): s.dry_run = False; s.new = Fake(); s.templates = {}; s._lk = __import__("threading").Lock(); s.latencies = __import__("collections").deque(maxlen=10); s.posted = 0; s.creds = {}; s.client = None
-            def _requote(s, i): return p.late_requote(i, lambda toks: {t: books[t] for t in toks}, fm_)
-        return Probe(), calls
-
-    def run_probe(self, ex, shares=5):
-        i = dict(token="T", other_token="O", asset="sol", side="Up", shares=shares, p_side=0.865, minsz=5, mkt_end=time.time() + 20,
-                 end=time.time() + 30, rate=0.01, signal_ts=time.time(), limit=0.89, tick=0.01, pre_book=dict(asks=[(0.87, 100)], bids=[(0.86, 100)], ts=time.time()))
-        return ex.execute([i])[0]
-
-    def test_dry_run_normal_order_is_share_tight(self):
-        ex, calls = self.probe([(0.86, 200)], [(0.85, 200)], [(0.15, 100)], [(0.13, 100)])
-        r = self.run_probe(ex)
-        self.assertTrue(r["ok"]); self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0]["amount"], "4.4"); self.assertEqual(calls[0]["max_price"], "0.88")   # old build: 4.45 / 0.89
-        self.assertLessEqual(r["shares"], 5 * 1.05); self.assertGreaterEqual(r["shares"], 5)
-        self.assertFalse(p.overfill_check("sol", "Up", 5, r["shares"], r["cost"], "t"))
-
-    def test_dry_run_sol_collapse_posts_nothing(self):
-        ex, calls = self.probe([(0.437, 50)], [(0.43, 50)], [(0.57, 50)], [(0.56, 50)])
-        r = self.run_probe(ex)
-        self.assertFalse(r["ok"]); self.assertEqual(calls, [])       # recheck blocks it before any order is built
-        self.assertTrue(any("skip recheck_below_thresh sol" in m for m in self.logs))
-
-    def test_dry_run_collapse_between_recheck_and_fill_is_bounded_by_ceiling(self):
-        # recheck sees 0.86, book then collapses to 0.437 at match time: the old build bought 10.3 shares; the dollar amount is now
-        # 5 x 0.88 = $4.40 (was $4.45), and the overfill alarm is the backstop for this millisecond race
-        ex, calls = self.probe([(0.86, 200)], [(0.85, 200)], [(0.15, 100)], [(0.13, 100)], fill_book=[(0.437, 200)])
-        r = self.run_probe(ex)
-        self.assertTrue(r["ok"]); self.assertEqual(calls[0]["amount"], "4.4")
-        self.assertTrue(p.overfill_check("sol", "Up", 5, r["shares"], r["cost"], "t"))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,7 +16,7 @@ import os, sys, json, math, time, random, traceback, threading
 import requests
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "late80-v3-2026-12-03-guard"
+VERSION = "late80-v3-2026-12-03-sel"
 LOOPS = [0]; LAST_LAT = [0.0]
 def _cfg():
     try:
@@ -33,8 +33,6 @@ TAU_MAX = _num("PAPER80_TAU_MAX", 50.0, 5.0, 120.0)        # decide only when ti
 MAX_SPREAD = _num("PAPER80_MAX_SPREAD", 0.05, 0.01, 0.5)   # favored-side bid/ask spread must be <= this
 PRICE_CAP = _num("PAPER80_PRICE_CAP", 0.95, 0.5, 0.99)     # never pay more than this per share
 SLIP = _num("PAPER80_SLIP", 0.03, 0.0, 0.10)               # FOK limit = best ask + SLIP (capped at PRICE_CAP): room for the book to tick up before the order lands
-GUARD_BUF = _num("PAPER80_GUARD_BUF", 0.02, 0.0, 0.10)    # order price ceiling = highest ask level needed for the intended shares + this (never the loose ask+SLIP)
-OVERFILL_TOL = 1.05                                          # a confirmed fill above intended shares * this is logged as OVERFILL ALERT
 LIVE = str(CFG.get("MODE", "paper")).lower() == "live" and CFG.get("LIVE_CONFIRM") == "I_UNDERSTAND_REAL_MONEY"
 VARIANT = str(CFG.get("LIVE_VARIANT") or "late70_tau50")
 # Tickwise app layout: live ledgers in live_ledgers/LIVE_<variant>, paper ledgers in v<digit>* folders
@@ -207,21 +205,50 @@ def live_exec():
     class LateFavExecutor(executors.LiveExecutor):
         """Same post/confirm/ghost-check/redeem code as the engine; only the requote is replaced by this strategy's
         price rule: limit = min(best ask + SLIP (3c), PRICE_CAP); size = intent size capped by depth at/below limit."""
-        def _fresh_books(self, tokens):
-            """ALWAYS a fresh REST read (one POST /books for both tokens); never the scan's cached book."""
-            try: return self.books_fn(list(tokens), max_age=0.0, rest=True) or {}
-            except TypeError: return self.books_fn(list(tokens)) or {}
         def _requote(self, i):
-            return late_requote(i, self._fresh_books, fm)
+            # first attempt: reuse the book the scan JUST fetched (no extra ~0.5-2s REST round trip over the VPN before the post);
+            # retries after a FOK reject fetch a fresh book and must still pass the selector (same side, not weakening).
+            pre = i.pop("pre_book", None)
+            first = bool(pre and time.time() - pre["ts"] < 3.0)
+            if first: asks, bids, src = pre["asks"], pre["bids"], "scan"
+            else:
+                bk = self._book(i["token"], rest=True, max_age=0.5); src = "rest"
+                asks = (bk or {}).get("asks") or []; bids = (bk or {}).get("bids") or []
+            def rej(why): log(f"REQUOTE_REJECT {i.get('asset', '?')} {why} (book from {src})"); return None, asks
+            if not first:
+                mkt_end = i.get("mkt_end")
+                if mkt_end is not None:
+                    tau = float(mkt_end) - time.time()
+                    if tau > TAU_MAX + 0.5: return rej(f"too_early tau {tau:.1f}")
+                    if tau < TAU_MIN: return rej(f"under_{TAU_MIN:g}s_left")
+                other = i.get("other_token"); asset = i.get("asset"); intent_side = i.get("side")
+                if asset and other and intent_side:
+                    try: ob = self._book(other, rest=True, max_age=0.5)
+                    except Exception as e: return rej(f"other_book_err {type(e).__name__}")
+                    this_bk = dict(asks=asks, bids=bids)
+                    up_bk, dn_bk = (this_bk, ob) if intent_side == "Up" else (ob, this_bk)
+                    side_now, fav = favored_side(up_bk, dn_bk)
+                    if side_now is None or fav is None: return rej("empty_book")
+                    ask0 = float(asks[0][0]) if asks else None
+                    if ask0 is None: return rej("no asks")
+                    ok, why = selector_allow(asset, side_now, fav, ask0)
+                    if not ok: return rej(why)
+                    record_attempt(asset, side_now, fav, ask0)
+            if not asks: return rej("no asks")
+            ask = float(asks[0][0])
+            if ask > PRICE_CAP + 1e-9: return rej(f"ask {ask} above cap")
+            if bids and ask - float(bids[0][0]) > MAX_SPREAD + 1e-9: return rej(f"spread {ask - float(bids[0][0]):.2f} too wide")
+            limit = min(PRICE_CAP, round(ask + SLIP, 4))
+            cap = math.floor(fm.depth_at_or_below(asks, limit) + 1e-9)
+            shares = min(int(i["shares"]), cap)
+            if shares < max(MIN_SHARES, int(i.get("minsz", 5))) or not fm.valid_order(shares, limit): return rej(f"depth {cap}sh at or below {limit}")
+            return (int(shares), float(limit), ask), asks
         def _post_one(self, i):
             t = time.time(); sig = float(i.get("signal_ts") or t)
             try: r = super()._post_one(i)
             except Exception as e:
                 log(f"ORDER POST {i.get('asset', '?')} {i.get('side')} {i.get('shares')}sh lim {i.get('limit')} decision->post {(t - sig) * 1000:.0f}ms REJECTED {type(e).__name__}: Order rejected (no fill), no money spent"); raise
             ok = isinstance(r, dict) and bool(r.get("success"))
-            if ok:
-                try: overfill_check(i.get("asset", "?"), i.get("side"), i.get("shares"), r.get("takingAmount"), r.get("makingAmount"), "exchange_response")
-                except Exception: pass
             msg = "" if ok else " " + str((r.get("errorMsg") if isinstance(r, dict) else r) or "")[:80]
             log(f"ORDER POST {i.get('asset', '?')} {i.get('side')} {i.get('shares')}sh lim {i.get('limit')} decision->post {(t - sig) * 1000:.0f}ms post_rtt {(time.time() - t) * 1000:.0f}ms {'ACCEPTED' if ok else 'REJECTED' + msg}")
             return r
@@ -314,77 +341,6 @@ def record_attempt(asset, side, fav, ask):
         if not info.get("attempted"):
             info.update(side=side, first_fav=float(fav), first_ask=float(ask), attempted=True)
         info.update(prev_fav=float(fav), prev_ask=float(ask), n=info.get("n", 0) + 1)
-
-def overfill_check(asset, side, intended, filled, cost, src):
-    """Backstop: a confirmed fill larger than the intended share count (price collapsed between check and fill) is logged loudly."""
-    try: intended = float(intended); filled = float(filled)
-    except Exception: return False
-    if intended > 0 and filled > intended * OVERFILL_TOL + 1e-9:
-        log(f"OVERFILL ALERT {asset} {side} intended {intended:g}sh but filled {filled:g}sh (x{filled / intended:.2f}) cost {cost} via {src}")
-        return True
-    return False
-
-def late_requote(i, fetch, fm):
-    """Pre-post gate + sizing for one buy attempt (first post AND every retry). Returns ((shares, limit, ask), asks) or (None, asks).
-    1. Fresh book for the favored token (and its pair) every time - never the scan's cached book.
-    2. Recheck: favored token's best ask below THRESH, or the favorite flipped -> `skip recheck_below_thresh`, coin locked for the window.
-    3. Retries (not the first post) additionally face the selector (weakening/flip/chase) and the tau window, as before.
-    4. Share guard: the order is priced at the highest ask level needed for the intended shares + GUARD_BUF (not ask+3c), so the
-       dollar amount the exchange spends (shares*limit) buys ~the intended shares; an overfill >5% is logged loudly after the fact."""
-    pre = i.pop("pre_book", None)
-    first = bool(pre and time.time() - pre["ts"] < 3.0)
-    token = i["token"]; other = i.get("other_token"); asset = i.get("asset"); intent_side = i.get("side")
-    try: bks = fetch([token] + ([other] if other else [])) or {}
-    except Exception as e:
-        log(f"REQUOTE_REJECT {asset or '?'} fresh_book_err {type(e).__name__}"); return None, []
-    bk = bks.get(token) or {}
-    asks = bk.get("asks") or []; bids = bk.get("bids") or []
-    def rej(why): log(f"REQUOTE_REJECT {asset or '?'} {why} (fresh book)"); return None, asks
-    if not asks: return rej("no asks")
-    ask = float(asks[0][0])
-    ob = bks.get(other) if other else None
-    side_now = fav = None
-    if other and ob is not None and intent_side:
-        this_bk = dict(asks=asks, bids=bids)
-        up_bk, dn_bk = (this_bk, ob) if intent_side == "Up" else (ob, this_bk)
-        side_now, fav = favored_side(up_bk, dn_bk)
-    elif other and ob is None and intent_side:
-        return rej("other_book_missing")
-    if asset:
-        if side_now is not None and side_now != intent_side:
-            selector_lock(asset, "recheck_below_thresh",
-                          f"skip recheck_below_thresh {asset} favorite flipped {intent_side}->{side_now} before post (best ask {ask:.3f}, fav {fav:.3f})")
-            return rej("recheck_flipped")
-        if ask < THRESH - 1e-9:
-            selector_lock(asset, "recheck_below_thresh",
-                          f"skip recheck_below_thresh {asset} {intent_side} best ask {ask:.3f} < {THRESH:.2f} before post (was decided at {float(i.get('p_side') or 0):.3f})")
-            return rej("recheck_below_thresh")
-    if not first:
-        mkt_end = i.get("mkt_end")
-        if mkt_end is not None:
-            tau = float(mkt_end) - time.time()
-            if tau > TAU_MAX + 0.5: return rej(f"too_early tau {tau:.1f}")
-            if tau < TAU_MIN: return rej(f"under_{TAU_MIN:g}s_left")
-        if asset and other and intent_side:
-            if side_now is None or fav is None: return rej("empty_book")
-            ok, why = selector_allow(asset, side_now, fav, ask)
-            if not ok: return rej(why)
-            record_attempt(asset, side_now, fav, ask)
-    if ask > PRICE_CAP + 1e-9: return rej(f"ask {ask} above cap")
-    if bids and ask - float(bids[0][0]) > MAX_SPREAD + 1e-9: return rej(f"spread {ask - float(bids[0][0]):.2f} too wide")
-    limit = min(PRICE_CAP, round(ask + SLIP, 4))
-    cap = math.floor(fm.depth_at_or_below(asks, limit) + 1e-9)
-    shares = min(int(i["shares"]), cap)
-    if shares < max(MIN_SHARES, int(i.get("minsz", 5))) or not fm.valid_order(shares, limit): return rej(f"depth {cap}sh at or below {limit}")
-    # share guard: price ceiling = highest level the intended shares actually reach + GUARD_BUF
-    need = float(shares); top = ask
-    for pr, sz in sorted(asks):
-        if pr > limit + 1e-9: break
-        top = pr; need -= sz
-        if need <= 1e-9: break
-    glimit = min(limit, round(top + GUARD_BUF, 4))
-    if glimit >= ask and fm.valid_order(shares, glimit): limit = glimit
-    return (int(shares), float(limit), ask), asks
 
 def finalize_window(st):
     """One decision record per market per window: emit the last skip reason for markets that were never traded."""
@@ -480,8 +436,6 @@ def _finish_live_batch(st, ws, batch, res, t_exec):
                 log(f"LIVE NO_FILL {a} {side} {sh}sh lim {limit} tau {m['end']-now():.1f} (decision tau {rec.get('tau')}, books->execute {(t_exec - SCAN['ts']) * 1000:.0f}ms, execute {(now() - t_exec) * 1000:.0f}ms): {rsn}")
                 WINS["last"][a] = dict(rec, reason="no_fill"); continue
             fsh = float(r["shares"]); cost = float(r["cost"]); fee = float(r.get("fee") or 0)
-            try: overfill_check(a, side, sh, fsh, round(cost, 4), "confirmed_fill")
-            except Exception: pass
             st["cash"] = max(0.0, st["cash"] - cost - fee)
             pos = dict(pid=f"{m['slug']}:{side}", asset=a, slug=m["slug"], cid=m["cid"], ws=ws, end=m["end"], side=side,
                        shares=fsh, cost=round(cost, 5), fee=round(fee, 5), avg=round(cost / fsh, 5), p_side=round(p, 4), tau=round(m["end"] - now(), 2),
