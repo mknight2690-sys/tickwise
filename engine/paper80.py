@@ -16,7 +16,7 @@ import os, sys, json, math, time, random, traceback, threading
 import requests
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "late80-v3-2026-12-03-ghostfix"
+VERSION = "late80-v3-2026-12-03-nosolhype"
 LOOPS = [0]; LAST_LAT = [0.0]
 def _cfg():
     try:
@@ -45,7 +45,7 @@ MIN_NOTIONAL = 1.0
 DEPTH_FRAC = 0.5
 LAT = (1.0, 2.5)
 DUR = 300
-ASSETS = ["btc", "eth", "sol", "xrp", "doge", "bnb", "hype"]
+ASSETS = ["btc", "eth", "xrp", "doge", "bnb"]
 GAMMA = "https://gamma-api.polymarket.com/events"
 CLOB = "https://clob.polymarket.com"
 TO = (4, 8)

@@ -382,7 +382,7 @@ function setupIpc() {
 // ---------- live 5m windows (public Polymarket data, read-only) ----------
 const GAMMA = 'https://gamma-api.polymarket.com/events', CLOB = 'https://clob.polymarket.com';
 const MKC = new Map(); let winCache = { ts: 0, data: null }, winBusy = false;
-const BASE_ASSETS = ['btc', 'eth', 'sol', 'xrp', 'doge'];
+const BASE_ASSETS = ['btc', 'eth', 'xrp', 'doge', 'bnb'];
 const JUA = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Tickwise/1.0', accept: 'application/json' };
 async function jget(url, opt, tries) {
   // one quick retry: a single slow/failed request must not blank the live-window cards
@@ -410,7 +410,7 @@ async function getWindows() {
   try {
     const nowS = Date.now() / 1000, ws = Math.floor(nowS / 300) * 300;
     const calib = readJson(T('calib_pending.json')) || {};
-    const assets = [...new Set(BASE_ASSETS.concat(Object.values(calib).map(c => c.asset).filter(Boolean)))];
+    const assets = BASE_ASSETS.slice();  // live cards: btc/eth/xrp/doge/bnb only (no sol/hype, even if calib has them)
     const items = [];
     await Promise.all(assets.map(async a => {
       let mk = null; try { mk = await mkFor(a, ws); } catch (_) {}

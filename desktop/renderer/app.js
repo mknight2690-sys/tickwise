@@ -192,10 +192,11 @@ function winStatus(i, tau) {
   if (favAsk != null && favAsk > cap) return ['', lab, 'Ask ' + Math.round(favAsk * 100) + '¢ is above the ' + Math.round(cap * 100) + '¢ cap'];
   return ['zone', lab, 'Setup: ' + fav + ' ' + Math.round(pFav * 100) + '%' + (favAsk != null ? ' · ask ' + Math.round(favAsk * 100) + '¢' : '')];
 }
+const DISPLAY_ASSETS = ['btc', 'eth', 'xrp', 'doge', 'bnb'];
 function renderWins() {
   if (!WIN || !WIN.items.length) { renderWins._h = null; $('wgrid').innerHTML = `<div class="empty">${WIN ? 'No live 5-minute markets found right now.' : 'Loading live markets…'}</div>`; return; }
   const now = Date.now() / 1000;
-  const html = WIN.items.map(i => {
+  const html = WIN.items.filter(i => DISPLAY_ASSETS.includes(String(i.asset || '').toLowerCase())).map(i => {
     const tau = i.end - now, f = clamp(tau / 300, 0, 1), [cls, lab, why] = winStatus(i, tau), mm = Math.max(0, Math.floor(tau / 60)), ss = Math.max(0, Math.floor(tau % 60));
     const up = i.upMid, mp = i.modelP;
     return `<div class="wc ${cls}" data-s="${esc(i.slug)}" style="cursor:pointer"><div class="wt"><b>${i.asset.toUpperCase()}</b><small>${lab}</small></div>${why ? `<div class="why">${esc(why)}</div>` : ''}
