@@ -16,7 +16,7 @@ import os, sys, json, math, time, random, traceback, threading
 import requests
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "late80-v3-2026-12-03-sel"
+VERSION = "late80-v3-2026-12-03-ghostfix"
 LOOPS = [0]; LAST_LAT = [0.0]
 def _cfg():
     try:
@@ -247,7 +247,14 @@ def live_exec():
             t = time.time(); sig = float(i.get("signal_ts") or t)
             try: r = super()._post_one(i)
             except Exception as e:
-                log(f"ORDER POST {i.get('asset', '?')} {i.get('side')} {i.get('shares')}sh lim {i.get('limit')} decision->post {(t - sig) * 1000:.0f}ms REJECTED {type(e).__name__}: Order rejected (no fill), no money spent"); raise
+                # Clean FOK / RequestRejectedError: no fill, no money spent (fast retry path unchanged).
+                # TransportError and other unclear outcomes may still have filled — do not claim
+                # "no money spent" until _ghost_check in execute() has finished.
+                if executors.LiveExecutor._fok_reject(None, e):
+                    log(f"ORDER POST {i.get('asset', '?')} {i.get('side')} {i.get('shares')}sh lim {i.get('limit')} decision->post {(t - sig) * 1000:.0f}ms REJECTED {type(e).__name__}: Order rejected (no fill), no money spent")
+                else:
+                    log(f"ORDER POST {i.get('asset', '?')} {i.get('side')} {i.get('shares')}sh lim {i.get('limit')} decision->post {(t - sig) * 1000:.0f}ms REJECTED {type(e).__name__}: outcome unclear, checking for fill")
+                raise
             ok = isinstance(r, dict) and bool(r.get("success"))
             msg = "" if ok else " " + str((r.get("errorMsg") if isinstance(r, dict) else r) or "")[:80]
             log(f"ORDER POST {i.get('asset', '?')} {i.get('side')} {i.get('shares')}sh lim {i.get('limit')} decision->post {(t - sig) * 1000:.0f}ms post_rtt {(time.time() - t) * 1000:.0f}ms {'ACCEPTED' if ok else 'REJECTED' + msg}")

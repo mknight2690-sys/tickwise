@@ -175,29 +175,73 @@ class LiveExecutor:
         return self.client.post_order(self.build(i), OrderType.FOK)
 
 
+    def _activity_trades(self, funder, t_min, t_max):
+        """Page Data API v2 TRADE activity for funder in [t_min, t_max] (unix seconds).
+        Uses start/end (inclusive lower/upper bound). Pages with cursor until the window is covered."""
+        import urllib.request, urllib.parse
+        out = []; cursor = None
+        for _ in range(10):
+            params = dict(user=funder, limit=100, type="TRADE", start=int(t_min), end=int(t_max) + 1)
+            if cursor:
+                params["cursor"] = cursor
+            q = urllib.parse.urlencode(params)
+            req = urllib.request.Request("https://data-api.polymarket.com/v2/activity?" + q,
+                                        headers={"User-Agent": "pm-paper-live/1.0", "Accept": "application/json"})
+            data = json.loads(urllib.request.urlopen(req, timeout=6).read().decode()) or {}
+            page = data.get("data") if isinstance(data, dict) else data
+            page = page or []
+            out.extend(page)
+            pag = data.get("pagination") if isinstance(data, dict) else {}
+            if not page or not pag or not pag.get("has_more"):
+                break
+            last_ts = float(page[-1].get("timestamp") or page[-1].get("ts") or 0)
+            if last_ts and last_ts < t_min:
+                break
+            cursor = pag.get("next_cursor")
+            if not cursor:
+                break
+        return out
+
     def _ghost_check(self, i, since, wait_s=12.0):
         """A post that errored/timed out may still have matched on the CLOB. Before calling it a miss, look for
-        a TRADE on this market+side in the public Data API v2 activity since the post. Returns (shares, cost) or None."""
-        import urllib.request, urllib.parse
+        a BUY TRADE on this market+side placed after the post (and within the check window, so a later retry
+        of the same coin is not summed in). Returns (shares, cost) or None. Always tries at least once."""
         funder = (self.creds or {}).get("FUNDER")
         if not funder: return None
         cid = str(i.get("cid") or "").lower(); side = str(i.get("side") or "").lower()
-        end = time.time() + wait_s
-        while time.time() < end:
+        token = str(i.get("token") or i.get("token_id") or "")
+        t_min = float(since) - 5.0
+        t_max = float(since) + float(wait_s) + 1.0
+        deadline = time.time() + max(0.0, float(wait_s))
+        tried = False
+        while (not tried) or time.time() < deadline:
+            tried = True
             try:
-                q = urllib.parse.urlencode(dict(user=funder, limit=20, start=int(since) - 5, sort_direction="DESC", type="TRADE"))
-                req = urllib.request.Request("https://data-api.polymarket.com/v2/activity?" + q, headers={"User-Agent": "pm-paper-live/1.0", "Accept": "application/json"})
-                rows = (json.loads(urllib.request.urlopen(req, timeout=6).read().decode()) or {}).get("data") or []
+                rows = self._activity_trades(funder, t_min, t_max)
                 sh = cost = 0.0
                 for r in rows:
-                    if str(r.get("type", "")).upper() != "TRADE" or str(r.get("side", "")).upper() != "BUY": continue
-                    if str(r.get("conditionId") or r.get("condition_id") or "").lower() != cid: continue
-                    if side and str(r.get("outcome", "")).lower() != side: continue
-                    sh += float(r.get("size") or 0); cost += float(r.get("usdcSize") or r.get("usdc_size") or 0)
-                if sh > 0: return sh, cost
+                    if str(r.get("type", "")).upper() != "TRADE" or str(r.get("side", "")).upper() != "BUY":
+                        continue
+                    ts = float(r.get("timestamp") or r.get("ts") or 0)
+                    if ts < t_min or ts > t_max:
+                        continue
+                    rcid = str(r.get("conditionId") or r.get("condition_id") or "").lower()
+                    if cid and rcid != cid:
+                        continue
+                    if side and str(r.get("outcome") or "").lower() != side:
+                        continue
+                    rtok = str(r.get("token_id") or r.get("tokenId") or "")
+                    if token and rtok and rtok != str(token):
+                        continue
+                    sh += float(r.get("size") or 0)
+                    cost += float(r.get("usdcSize") or r.get("usdc_size") or 0)
+                if sh > 0:
+                    return sh, cost
             except Exception:
                 pass
-            time.sleep(2.0)
+            if time.time() >= deadline:
+                break
+            time.sleep(min(2.0, max(0.05, deadline - time.time())))
         return None
 
     @staticmethod
